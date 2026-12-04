@@ -1,0 +1,6 @@
+{
+  "name": "PhileDeck",
+  "description": "Audiophile control deck for self-hosted Daphile Linux bit-perfect audio servers with live signal path telemetry, DSP presets, queue studio, and multi-room sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

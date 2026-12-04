@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Opening Duffy Deck...</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #0d0f12;
+        color: #f4f4f5;
+        font-family: -apple-system, Helvetica, Arial, sans-serif;
+        text-align: center;
+      }
+      a {
+        color: #f59e0b;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Opening Duffy Deck...</p>
+    <p>
+      <a href="/PhileDeck/index.html">Standard Studio UI</a>
+      &nbsp;|&nbsp;
+      <a href="/PhileDeck/legacy.html">iPad / iOS 10 Legacy UI</a>
+    </p>
+    <script>
+      (function () {
+        try {
+          var q = window.location.search || '';
+          var ua = navigator.userAgent || '';
+          var iosMatch = /iP(?:ad|hone|od).*OS (\d+)_/.exec(ua);
+          var isOldIos = iosMatch && parseInt(iosMatch[1], 10) < 14;
+          var safariMatch = !/CriOS|FxiOS|EdgiOS|Chrome|Android/.test(ua) && /Version\/(\d+)\./.exec(ua);
+          var isOldSafari = safariMatch && parseInt(safariMatch[1], 10) < 14;
+          var noEsm = !('noModule' in document.createElement('script')) || typeof Promise === 'undefined' || typeof fetch === 'undefined';
+          if (q.indexOf('legacy=1') !== -1 || isOldIos || isOldSafari || noEsm) {
+            window.location.replace('/PhileDeck/legacy.html' + (q || ''));
+          } else {
+            window.location.replace('/PhileDeck/index.html' + (q || ''));
+          }
+        } catch (e) {
+          window.location.replace('/PhileDeck/legacy.html');
+        }
+      })();
+    </script>
+  </body>
+</html>

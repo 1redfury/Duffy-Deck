@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<extension>
+  <name>PLUGIN_PHILEDECK</name>
+  <description>PLUGIN_PHILEDECK_DESC</description>
+  <module>Plugins::PhileDeck::Plugin</module>
+  <version>1.3.3</version>
+  <creator>Duffy Deck</creator>
+  <homepageURL>https://github.com/philedeck</homepageURL>
+  <defaultState>enabled</defaultState>
+  <type>2</type>
+  <targetApplication>
+    <id>SqueezeCenter</id>
+    <minVersion>7.9</minVersion>
+    <maxVersion>*</maxVersion>
+  </targetApplication>
+</extension>

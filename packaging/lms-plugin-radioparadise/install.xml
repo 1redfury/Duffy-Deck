@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<extension>
+  <name>PLUGIN_RADIOPARADISESTREAMS</name>
+  <description>PLUGIN_RADIOPARADISESTREAMS_DESC</description>
+  <module>Plugins::RadioParadiseStreams::Plugin</module>
+  <version>1.0.2</version>
+  <creator>Duffy Deck</creator>
+  <homepageURL>https://radioparadise.com/listen/stream-links</homepageURL>
+  <defaultState>enabled</defaultState>
+  <type>2</type>
+  <targetApplication>
+    <id>SqueezeCenter</id>
+    <minVersion>7.9</minVersion>
+    <maxVersion>*</maxVersion>
+  </targetApplication>
+</extension>

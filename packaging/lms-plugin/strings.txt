@@ -1,0 +1,7 @@
+PLUGIN_PHILEDECK
+	EN	Duffy Deck Studio Skin
+	RO	Duffy Deck Studio Skin
+
+PLUGIN_PHILEDECK_DESC
+	EN	Audiophile bit-perfect control deck and modern web interface for Daphile / Lyrion Music Server.
+	RO	Interfață web modernă și control audiofil bit-perfect pentru Daphile / Lyrion Music Server.

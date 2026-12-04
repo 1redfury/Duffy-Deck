@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Duffy Deck — Daphile Bit-Perfect Studio Controller</title>
+    <meta
+      name="description"
+      content="Audiophile control deck for self-hosted Daphile Linux bit-perfect audio servers with live signal path telemetry, DSP presets, queue studio, and multi-room sync."
+    />
+    <meta property="og:title" content="Duffy Deck — Daphile Bit-Perfect Studio Controller" />
+    <meta
+      property="og:description"
+      content="Audiophile control deck for self-hosted Daphile Linux bit-perfect audio servers with live signal path telemetry, DSP presets, queue studio, and multi-room sync."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-zinc-50 text-zinc-900 dark:bg-[#0D0F12] dark:text-zinc-100 antialiased selection:bg-amber-500/25 selection:text-amber-200">
+    <div id="root"></div>
+    <script>
+      (function () {
+        try {
+          var q = window.location.search || '';
+          if (q.indexOf('modern=1') !== -1) return;
+          var ua = navigator.userAgent || '';
+          var iosMatch = /iP(?:ad|hone|od).*OS (\d+)_/.exec(ua);
+          var isOldIos = iosMatch && parseInt(iosMatch[1], 10) < 14;
+          var safariMatch = !/CriOS|FxiOS|EdgiOS|Chrome|Android/.test(ua) && /Version\/(\d+)\./.exec(ua);
+          var isOldSafari = safariMatch && parseInt(safariMatch[1], 10) < 14;
+          var noEsm = !('noModule' in document.createElement('script')) || typeof Promise === 'undefined' || typeof fetch === 'undefined';
+          if (q.indexOf('legacy=1') !== -1 || isOldIos || isOldSafari || noEsm) {
+            var p = window.location.pathname || '';
+            var target = (p.indexOf('/PhileDeck') !== -1 || p.indexOf('/philedeck') !== -1 || p.indexOf('/duffydeck') !== -1)
+              ? '/PhileDeck/legacy.html'
+              : './legacy.html';
+            window.location.replace(target + (q || ''));
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

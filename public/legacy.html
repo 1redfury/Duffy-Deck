@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="Duffy Deck" />
+  <title>Duffy Deck — iPad &amp; Legacy Display Controller</title>
+  <style>
+    * {
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: rgba(245, 158, 11, 0.25);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: #0d0f12;
+      color: #f4f4f5;
+      font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body.light {
+      background-color: #f4f4f5;
+      color: #18181b;
+    }
+
+    .app-shell {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    /* Top bar */
+    .topbar {
+      background-color: #111418;
+      border-bottom: 1px solid #27272a;
+      padding: 8px 12px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
+    }
+
+    body.light .topbar {
+      background-color: #ffffff;
+      border-bottom-color: #e4e4e7;
+    }
+
+    .brand-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      margin-right: 10px;
+    }
+
+    .brand {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f4f4f5;
+      margin-right: 8px;
+    }
+
+    body.light .brand {
+      color: #18181b;
+    }
+
+    .badge-legacy {
+      font-size: 11px;
+      color: #f59e0b;
+      font-family: Menlo, Monaco, monospace;
+    }
+
+    .nav-tabs {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: center;
+      align-items: center;
+      margin: 4px 0;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      color: #a1a1aa;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 7px 10px;
+      margin-right: 4px;
+      cursor: pointer;
+    }
+
+    body.light .nav-btn {
+      color: #71717a;
+    }
+
+    .nav-btn.active {
+      color: #ffffff;
+      border-bottom-color: #f59e0b;
+    }
+
+    body.light .nav-btn.active {
+      color: #18181b;
+    }
+
+    .top-actions {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .zone-select {
+      background-color: #181c23;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 12px;
+      margin-right: 6px;
+      max-width: 160px;
+    }
+
+    body.light .zone-select {
+      background-color: #f4f4f5;
+      color: #18181b;
+      border-color: #d4d4d8;
+    }
+
+    .btn {
+      display: inline-block;
+      background-color: #1c2028;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 7px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      line-height: 1.2;
+    }
+
+    body.light .btn {
+      background-color: #ffffff;
+      color: #18181b;
+      border-color: #d4d4d8;
+    }
+
+    .btn-primary {
+      background-color: #f59e0b;
+      color: #09090b;
+      border-color: #f59e0b;
+    }
+
+    body.light .btn-primary {
+      background-color: #18181b;
+      color: #ffffff;
+      border-color: #18181b;
+    }
+
+    .btn-accent-outline {
+      background-color: rgba(245, 158, 11, 0.14);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    body.light .btn-accent-outline {
+      background-color: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+      border-color: rgba(217, 119, 6, 0.45);
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 11px;
+    }
+
+    .btn-lg {
+      padding: 10px 16px;
+      font-size: 14px;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+    }
+
+    /* Main scrollable area */
+    .main {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background-color: #13161b;
+      border: 1px solid #27272a;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    body.light .card {
+      background-color: #ffffff;
+      border-color: #e4e4e7;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a1a1aa;
+      margin: 0 0 10px 0;
+    }
+
+    body.light .card-title {
+      color: #71717a;
+    }
+
+    .row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin: 0 -6px;
+    }
+
+    .col-half {
+      width: 50%;
+      padding: 0 6px;
+    }
+
+    @media (max-width: 780px) {
+      .col-half {
+        width: 100%;
+      }
+    }
+
+    /* Now playing deck */
+    .now-playing {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .art-box {
+      width: 118px;
+      height: 118px;
+      border-radius: 9px;
+      border: 1px solid #27272a;
+      background-color: #0d0f12;
+      overflow: hidden;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
+      margin-right: 14px;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: center;
+      justify-content: center;
+      color: #71717a;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 500px) {
+      .art-box {
+        width: 86px;
+        height: 86px;
+      }
+    }
+
+    body.light .art-box {
+      background-color: #f4f4f5;
+      border-color: #e4e4e7;
+    }
+
+    .art-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .track-meta {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .track-kicker {
+      font-size: 11px;
+      font-family: Menlo, Monaco, monospace;
+      color: #10b981;
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-title {
+      font-size: 19px;
+      font-weight: 700;
+      margin: 0 0 3px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-sub {
+      font-size: 13px;
+      color: #d4d4d8;
+      margin: 0 0 3px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.light .track-sub {
+      color: #3f3f46;
+    }
+
+    .track-album {
+      font-size: 12px;
+      color: #a1a1aa;
+      margin: 0 0 5px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.light .track-album {
+      color: #71717a;
+    }
+
+    .track-tech {
+      font-family: Menlo, Monaco, monospace;
+      font-size: 11px;
+      color: #f59e0b;
+      padding-top: 6px;
+      border-top: 1px solid #27272a;
+      margin-top: 6px;
+    }
+
+    body.light .track-tech {
+      border-top-color: #e4e4e7;
+      color: #b45309;
+    }
+
+    .next-up-line {
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-top: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    body.light .next-up-line {
+      color: #52525b;
+    }
+
+    .vu-wrap {
+      margin: 10px 0;
+      background-color: #0b0d11;
+      border: 1px solid #27272a;
+      border-radius: 8px;
+      padding: 8px;
+    }
+
+    body.light .vu-wrap {
+      background-color: #f8fafc;
+      border-color: #e4e4e7;
+    }
+
+    .vu-canvas {
+      width: 100%;
+      height: 82px;
+      display: block;
+    }
+
+    .slider-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      margin: 10px 0;
+    }
+
+    .time-label {
+      font-family: Menlo, Monaco, monospace;
+      font-size: 11px;
+      color: #a1a1aa;
+      width: 44px;
+      text-align: center;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
+    }
+
+    input[type="range"].range {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      margin: 0 8px;
+      height: 28px;
+      background: transparent;
+    }
+
+    .transport-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      margin-top: 8px;
+    }
+
+    .transport-group {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: center;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .transport-group .btn {
+      margin-right: 6px;
+      margin-bottom: 4px;
+    }
+
+    .vol-box {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      min-width: 210px;
+      -webkit-flex: 1 1 210px;
+      flex: 1 1 210px;
+      max-width: 300px;
+    }
+
+    /* Full-screen Kiosk / Hi-Fi Display Overlay */
+    .kiosk-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #090b0e;
+      color: #f4f4f5;
+      z-index: 900;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 16px 20px;
+    }
+
+    .kiosk-overlay.open {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+
+    .kiosk-head {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #27272a;
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .kiosk-body {
+      max-width: 1200px;
+      width: 100%;
+      margin: auto;
+      padding: 16px 0;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .kiosk-art {
+      width: 240px;
+      height: 240px;
+      border-radius: 12px;
+      border: 1px solid #27272a;
+      background-color: #13161b;
+      overflow: hidden;
+      margin-right: 26px;
+      margin-bottom: 14px;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: center;
+      justify-content: center;
+      font-size: 48px;
+      color: #52525b;
+    }
+
+    @media (max-width: 700px) {
+      .kiosk-art {
+        width: 170px;
+        height: 170px;
+        margin-right: 16px;
+      }
+    }
+
+    .kiosk-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .kiosk-info {
+      -webkit-flex: 1 1 320px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .kiosk-title {
+      font-size: 28px;
+      font-weight: 700;
+      margin: 4px 0 6px 0;
+      color: #ffffff;
+    }
+
+    .kiosk-artist {
+      font-size: 19px;
+      font-weight: 500;
+      color: #d4d4d8;
+      margin-bottom: 4px;
+    }
+
+    .kiosk-album {
+      font-size: 14px;
+      color: #a1a1aa;
+      margin-bottom: 10px;
+    }
+
+    .kiosk-tech {
+      font-family: Menlo, Monaco, monospace;
+      font-size: 12px;
+      color: #fbbf24;
+      padding: 8px 0;
+      border-top: 1px solid #27272a;
+      border-bottom: 1px solid #27272a;
+      margin-bottom: 10px;
+    }
+
+    .kiosk-foot {
+      max-width: 1200px;
+      width: 100%;
+      margin: 0 auto;
+      padding-top: 10px;
+      border-top: 1px solid #27272a;
+    }
+
+    /* Lists */
+    .list-item {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      padding: 9px 10px;
+      border-bottom: 1px solid #27272a;
+    }
+
+    body.light .list-item {
+      border-bottom-color: #e4e4e7;
+    }
+
+    .list-item:last-child {
+      border-bottom: 0;
+    }
+
+    .list-item.active-item {
+      background-color: rgba(245, 158, 11, 0.12);
+      border-radius: 6px;
+    }
+
+    .list-main {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding-right: 10px;
+      cursor: pointer;
+    }
+
+    .list-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .list-sub {
+      font-size: 11px;
+      color: #a1a1aa;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    body.light .list-sub {
+      color: #71717a;
+    }
+
+    .list-actions {
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .list-actions .btn {
+      margin-left: 4px;
+    }
+
+    .subtabs {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .subtabs .btn {
+      margin-right: 6px;
+      margin-bottom: 6px;
+    }
+
+    .search-bar {
+      display: -webkit-flex;
+      display: flex;
+      margin-bottom: 10px;
+    }
+
+    .text-input {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      background-color: #0d0f12;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 13px;
+      margin-right: 6px;
+      min-width: 0;
+    }
+
+    body.light .text-input {
+      background-color: #f9fafb;
+      color: #18181b;
+      border-color: #d4d4d8;
+    }
+
+    .plugin-grid {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin: 0 -4px 8px -4px;
+    }
+
+    .plugin-card-wrap {
+      width: 20%;
+      padding: 4px;
+    }
+
+    @media (max-width: 820px) {
+      .plugin-card-wrap {
+        width: 33.333%;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .plugin-card-wrap {
+        width: 50%;
+      }
+    }
+
+    .plugin-card {
+      width: 100%;
+      text-align: left;
+      background-color: #181c23;
+      color: #f4f4f5;
+      border: 1px solid #27272a;
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+    }
+
+    body.light .plugin-card {
+      background-color: #f9fafb;
+      color: #18181b;
+      border-color: #e4e4e7;
+    }
+
+    .plugin-card.active {
+      border-color: #f59e0b;
+      background-color: rgba(245, 158, 11, 0.14);
+    }
+
+    .crumbs {
+      font-size: 12px;
+      color: #a1a1aa;
+      margin-bottom: 8px;
+    }
+
+    .crumbs a {
+      color: #f59e0b;
+      text-decoration: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      background-color: #181c23;
+      color: #ffffff;
+      border: 1px solid #f59e0b;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      z-index: 999;
+      max-width: 320px;
+      display: none;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .error-banner {
+      background-color: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    body.light .error-banner {
+      color: #b91c1c;
+    }
+
+    .muted {
+      color: #a1a1aa;
+      font-size: 12px;
+    }
+
+    body.light .muted {
+      color: #71717a;
+    }
+
+    .queue-scroll {
+      max-height: 440px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="topbar">
+      <div class="brand-row">
+        <span class="brand">Duffy Deck</span>
+        <span class="badge-legacy">iPad Legacy</span>
+      </div>
+
+      <div class="nav-tabs" id="navTabs">
+        <button type="button" class="nav-btn active" data-view="deck">Deck</button>
+        <button type="button" class="nav-btn" data-view="library">Library</button>
+        <button type="button" class="nav-btn" data-view="radio">Radio</button>
+        <button type="button" class="nav-btn" data-view="plugins">Plugins</button>
+        <button type="button" class="nav-btn" data-view="zones">Zones</button>
+      </div>
+
+      <div class="top-actions">
+        <select id="zoneSelect" class="zone-select" aria-label="Active Player Zone"></select>
+        <button type="button" id="btnOpenKioskTop" class="btn btn-sm btn-accent-outline" style="margin-right: 6px;">Display</button>
+        <button type="button" id="themeBtn" class="btn btn-sm">Light</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="container">
+        <div id="errorBanner" class="error-banner"></div>
+
+        <!-- VIEW: DECK -->
+        <div id="view-deck">
+          <div class="row">
+            <div class="col-half">
+              <div class="card">
+                <div style="display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center; margin-bottom: 10px;">
+                  <div class="card-title" style="margin: 0;">Now Playing</div>
+                  <button type="button" class="btn btn-sm btn-accent-outline" id="btnOpenKioskCard">Full Display / Kiosk</button>
+                </div>
+
+                <div class="now-playing">
+                  <div class="art-box" id="artBox">♪</div>
+                  <div class="track-meta">
+                    <div class="track-kicker" id="npKicker">STANDBY</div>
+                    <div class="track-title" id="npTitle">Waiting for Daphile...</div>
+                    <div class="track-sub" id="npSub">Connect or select a zone</div>
+                    <div class="track-album" id="npAlbum">—</div>
+                  </div>
+                </div>
+
+                <div class="track-tech" id="npTech">—</div>
+                <div class="next-up-line" id="npNext">Next Up: —</div>
+
+                <div class="vu-wrap">
+                  <canvas id="deckVuCanvas" class="vu-canvas" width="520" height="82"></canvas>
+                </div>
+
+                <div class="slider-row">
+                  <span class="time-label" id="timeElapsed">0:00</span>
+                  <input type="range" id="seekSlider" class="range" min="0" max="100" value="0" />
+                  <span class="time-label" id="timeTotal">0:00</span>
+                </div>
+
+                <div class="transport-row">
+                  <div class="transport-group">
+                    <button type="button" class="btn" id="btnPrev">|&lt; Prev</button>
+                    <button type="button" class="btn btn-primary btn-lg" id="btnPlay">Play</button>
+                    <button type="button" class="btn" id="btnStop">Stop</button>
+                    <button type="button" class="btn" id="btnNext">Next &gt;|</button>
+                    <button type="button" class="btn btn-sm" id="btnRepeat">Repeat: Off</button>
+                    <button type="button" class="btn btn-sm" id="btnShuffle">Shuffle: Off</button>
+                  </div>
+
+                  <div class="vol-box">
+                    <button type="button" class="btn btn-sm" id="btnMute">Mute</button>
+                    <input type="range" id="volSlider" class="range" min="0" max="100" value="80" />
+                    <span class="time-label" id="volValue">80%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-half">
+              <div class="card">
+                <div style="display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center; margin-bottom: 8px;">
+                  <div class="card-title" style="margin: 0;">Play Queue (<span id="queueCount">0</span>)</div>
+                  <button type="button" class="btn btn-sm" id="btnClearQueue">Clear</button>
+                </div>
+                <div id="queueList" class="queue-scroll">
+                  <div class="muted">Queue is empty.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW: LIBRARY -->
+        <div id="view-library" style="display: none;">
+          <div class="card">
+            <div class="subtabs" id="libTabs">
+              <button type="button" class="btn btn-primary" data-lib="albums">Albums</button>
+              <button type="button" class="btn" data-lib="artists">Artists</button>
+              <button type="button" class="btn" data-lib="tracks">Tracks</button>
+              <button type="button" class="btn" data-lib="playlists">Playlists</button>
+              <button type="button" class="btn" data-lib="folders">Folders</button>
+            </div>
+
+            <form id="libSearchForm" class="search-bar">
+              <input type="text" id="libSearchInput" class="text-input" placeholder="Search albums, artists, or tracks..." />
+              <button type="submit" class="btn btn-primary">Search</button>
+              <button type="button" id="libClearBtn" class="btn" style="margin-left: 6px;">Reset</button>
+            </form>
+
+            <div id="libCrumbs" class="crumbs" style="display: none;"></div>
+            <div id="libList">
+              <div class="muted">Loading library...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW: RADIO -->
+        <div id="view-radio" style="display: none;">
+          <div class="card">
+            <div class="card-title">Direct Stream URL Launcher</div>
+            <form id="radioUrlForm" class="search-bar">
+              <input type="url" id="radioUrlInput" class="text-input" placeholder="http://stream.radioparadise.com/flac" />
+              <button type="submit" class="btn btn-primary">Tune In</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Daphile Favorites &amp; Curated FLAC Streams</div>
+            <div id="radioList">
+              <div class="muted">Loading stations...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW: PLUGINS -->
+        <div id="view-plugins" style="display: none;">
+          <div class="card">
+            <div style="display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: center; align-items: center; margin-bottom: 10px;">
+              <div class="card-title" style="margin: 0;">Installed LMS Plugins</div>
+              <button type="button" class="btn btn-sm" id="btnRefreshPlugins">Refresh</button>
+            </div>
+            <div id="pluginGrid" class="plugin-grid">
+              <div class="muted" style="padding: 6px;">Scanning installed plugins...</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <form id="pluginSearchForm" class="search-bar">
+              <input type="text" id="pluginSearchInput" class="text-input" placeholder="Search inside selected plugin..." />
+              <button type="submit" class="btn btn-primary">Search</button>
+              <button type="button" id="pluginClearBtn" class="btn" style="margin-left: 6px;">Root</button>
+            </form>
+            <div id="pluginCrumbs" class="crumbs"></div>
+            <div id="pluginItemsList">
+              <div class="muted">Select a plugin above to browse.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW: ZONES -->
+        <div id="view-zones" style="display: none;">
+          <div class="card">
+            <div class="card-title">Audio Zones &amp; Multi-Room Sync</div>
+            <div id="zonesList">
+              <div class="muted">Loading players...</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Daphile Server Connection</div>
+            <div id="serverSummaryText" class="muted" style="margin-bottom: 10px;">Loading server info...</div>
+            <form id="hostForm" class="search-bar">
+              <input type="text" id="hostUrlInput" class="text-input" placeholder="Same-origin (:9000) or http://192.168.0.251:9000" />
+              <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
+            </form>
+            <div class="muted" style="margin-top: 6px;">
+              Tip: On iPad Safari, tap Share -&gt; Add to Home Screen for full-screen controller mode.
+              <a href="./index.html?modern=1" style="color: #f59e0b; margin-left: 6px;">Try Standard UI</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN KIOSK / HI-FI STREAMER DISPLAY -->
+  <div id="kioskOverlay" class="kiosk-overlay">
+    <div class="kiosk-head">
+      <div>
+        <span class="brand" style="color: #ffffff;">Duffy Deck</span>
+        <span id="kioskZoneLabel" class="muted" style="font-family: Menlo, monospace;">Zone</span>
+      </div>
+      <div>
+        <span id="kioskClock" style="font-family: Menlo, monospace; font-size: 14px; color: #d4d4d8; margin-right: 10px;">00:00</span>
+        <button type="button" id="btnExitKiosk" class="btn btn-sm">Exit Display</button>
+      </div>
+    </div>
+
+    <div class="kiosk-body">
+      <div class="kiosk-art" id="kioskArtBox">♪</div>
+      <div class="kiosk-info">
+        <div class="track-kicker" id="kioskKicker">STANDBY</div>
+        <div class="kiosk-title" id="kioskTitle">Waiting for Daphile...</div>
+        <div class="kiosk-artist" id="kioskArtist">Select an album or stream</div>
+        <div class="kiosk-album" id="kioskAlbum">—</div>
+        <div class="kiosk-tech" id="kioskTech">—</div>
+        <div class="next-up-line" id="kioskNext" style="margin-bottom: 10px;">Next Up: —</div>
+        <div class="vu-wrap" style="background-color: #0d1015; border-color: #27272a;">
+          <canvas id="kioskVuCanvas" class="vu-canvas" width="640" height="88"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="kiosk-foot">
+      <div class="slider-row">
+        <span class="time-label" id="kioskElapsed">0:00</span>
+        <input type="range" id="kioskSeekSlider" class="range" min="0" max="100" value="0" />
+        <span class="time-label" id="kioskTotal">0:00</span>
+      </div>
+
+      <div class="transport-row">
+        <div class="transport-group">
+          <button type="button" class="btn" id="kioskPrev">|&lt; Prev</button>
+          <button type="button" class="btn btn-primary btn-lg" id="kioskPlay">Play</button>
+          <button type="button" class="btn" id="kioskStop">Stop</button>
+          <button type="button" class="btn" id="kioskNextBtn">Next &gt;|</button>
+          <button type="button" class="btn btn-sm" id="kioskRepeat">Repeat: Off</button>
+          <button type="button" class="btn btn-sm" id="kioskShuffle">Shuffle: Off</button>
+        </div>
+
+        <div class="vol-box">
+          <button type="button" class="btn btn-sm" id="kioskMute">Mute</button>
+          <input type="range" id="kioskVolSlider" class="range" min="0" max="100" value="80" />
+          <span class="time-label" id="kioskVolValue">80%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (function () {
+      var STORAGE_HOST_KEY = 'duffydeck_legacy_host_v1';
+      var STORAGE_THEME_KEY = 'duffydeck_legacy_theme_v1';
+
+      var state = {
+        view: 'deck',
+        kioskOpen: false,
+        hostUrl: '',
+        useDirectSameOrigin: false,
+        players: [],
+        activePlayerId: '',
+        activePlayer: null,
+        queue: [],
+        serverInfo: null,
+        libTab: 'albums',
+        libSearch: '',
+        libFolderStack: [{ id: 'root', name: 'Music Folders' }],
+        selectedAlbum: null,
+        plugins: [],
+        selectedPlugin: null,
+        pluginStack: [],
+        pluginRootSearchItem: null,
+        seekDragging: false,
+        volDragging: false
+      };
+
+      var toastTimer = null;
+      var vuBarsL = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      var vuBarsR = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      var vuPhase = 0;
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatTime(sec) {
+        var s = Math.max(0, Math.floor(Number(sec) || 0));
+        var m = Math.floor(s / 60);
+        var rem = s % 60;
+        return m + ':' + (rem < 10 ? '0' + rem : rem);
+      }
+
+      function notify(msg) {
+        var el = $('toast');
+        el.textContent = msg;
+        el.className = 'toast show';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.className = 'toast';
+        }, 3000);
+      }
+
+      function showError(msg) {
+        var el = $('errorBanner');
+        if (!msg) {
+          el.style.display = 'none';
+          el.textContent = '';
+        } else {
+          el.style.display = 'block';
+          el.textContent = msg;
+        }
+      }
+
+      function updateClock() {
+        var now = new Date();
+        var hh = now.getHours();
+        var mm = now.getMinutes();
+        $('kioskClock').textContent = (hh < 10 ? '0' + hh : hh) + ':' + (mm < 10 ? '0' + mm : mm);
+      }
+
+      function detectTransport() {
+        var saved = '';
+        try {
+          saved = localStorage.getItem(STORAGE_HOST_KEY) || '';
+        } catch (e) {}
+
+        var p = window.location.pathname || '';
+        var isLmsOrigin =
+          window.__PHILEDECK_LMS_SKIN__ === true ||
+          window.location.port === '9000' ||
+          p.indexOf('/PhileDeck') !== -1 ||
+          p.indexOf('/philedeck') !== -1 ||
+          p.indexOf('/duffydeck') !== -1 ||
+          p.indexOf('/legacy') !== -1;
+
+        if (isLmsOrigin && !saved) {
+          state.useDirectSameOrigin = true;
+          state.hostUrl = window.location.protocol + '//' + window.location.host;
+        } else if (saved) {
+          state.hostUrl = saved;
+          state.useDirectSameOrigin = (saved === (window.location.protocol + '//' + window.location.host) && isLmsOrigin);
+        } else {
+          state.hostUrl = 'http://192.168.0.251:9000';
+          state.useDirectSameOrigin = false;
+        }
+
+        $('hostUrlInput').value = state.hostUrl;
+      }
+
+      function rpcCall(playerId, command, cb) {
+        var xhr = new XMLHttpRequest();
+        var isProxy = !state.useDirectSameOrigin;
+        var url = isProxy ? '/api/daphile/rpc' : '/jsonrpc.js';
+        var body = isProxy
+          ? { hostUrl: state.hostUrl, playerId: playerId || '', command: command }
+          : { id: 1, method: 'slim.request', params: [playerId || '', command] };
+
+        xhr.open('POST', url, true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4) return;
+          if (xhr.status < 200 || xhr.status >= 300) {
+            cb(new Error('HTTP ' + xhr.status + ' talking to Daphile'));
+            return;
+          }
+          try {
+            var json = JSON.parse(xhr.responseText);
+            if (isProxy) {
+              if (!json.ok) {
+                cb(new Error(json.error || 'Proxy RPC failed'));
+                return;
+              }
+              cb(null, json.result || {});
+            } else {
+              if (json.error) {
+                cb(new Error(json.error.message || 'LMS RPC error'));
+                return;
+              }
+              cb(null, json.result || {});
+            }
+          } catch (e) {
+            cb(new Error('Invalid JSON response from Daphile'));
+          }
+        };
+        xhr.onerror = function () {
+          cb(new Error('Network error reaching Daphile'));
+        };
+        xhr.send(JSON.stringify(body));
+      }
+
+      function resolveArt(track) {
+        if (!track) return '';
+        var raw = '';
+        if (track.artwork_url) {
+          raw = String(track.artwork_url);
+        } else if (track.coverid) {
+          raw = '/music/' + track.coverid + '/cover_500x500_o.jpg';
+        } else if (track.artwork_track_id) {
+          raw = '/music/' + track.artwork_track_id + '/cover_500x500_o.jpg';
+        } else if (track.id && /^\d+$/.test(String(track.id))) {
+          raw = '/music/' + track.id + '/cover_500x500_o.jpg';
+        }
+        if (!raw) return '';
+        if (raw.indexOf('http://') === 0 || raw.indexOf('https://') === 0) {
+          return raw;
+        }
+        if (raw.charAt(0) !== '/') raw = '/' + raw;
+        if (state.useDirectSameOrigin) return raw;
+        return '/api/daphile/artwork?hostUrl=' + encodeURIComponent(state.hostUrl) + '&path=' + encodeURIComponent(raw);
+      }
+
+      function findPlayer(pid) {
+        for (var i = 0; i < state.players.length; i++) {
+          if (String(state.players[i].playerid) === String(pid)) return state.players[i];
+        }
+        return null;
+      }
+
+      function refreshOverview(done) {
+        rpcCall('', ['serverstatus', 0, 50], function (err, res) {
+          if (err) {
+            showError(err.message);
+            if (done) done(err);
+            return;
+          }
+          showError('');
+          state.serverInfo = res;
+          var rawPlayers = res.players_loop || [];
+          state.players = rawPlayers;
+
+          var sel = $('zoneSelect');
+          sel.innerHTML = '';
+          for (var i = 0; i < rawPlayers.length; i++) {
+            var opt = document.createElement('option');
+            opt.value = rawPlayers[i].playerid;
+            opt.textContent = rawPlayers[i].name || 'Daphile Player';
+            sel.appendChild(opt);
+          }
+
+          if (!state.activePlayerId || !findPlayer(state.activePlayerId)) {
+            if (rawPlayers.length > 0) {
+              var preferred = rawPlayers[0];
+              for (var j = 0; j < rawPlayers.length; j++) {
+                if (String(rawPlayers[j].isplaying) === '1') {
+                  preferred = rawPlayers[j];
+                  break;
+                }
+              }
+              state.activePlayerId = String(preferred.playerid);
+            }
+          }
+          sel.value = state.activePlayerId;
+          renderServerAndZones();
+          if (done) done(null);
+        });
+      }
+
+      function refreshStatus() {
+        if (!state.activePlayerId) return;
+        rpcCall(state.activePlayerId, ['status', 0, 300, 'tags:adclKjyteuRoTIg'], function (err, res) {
+          if (err) {
+            showError(err.message);
+            return;
+          }
+          showError('');
+          state.activePlayer = res;
+          state.queue = res.playlist_loop || [];
+          renderDeck();
+        });
+      }
+
+      function renderDeck() {
+        var st = state.activePlayer || {};
+        var pMeta = findPlayer(state.activePlayerId) || {};
+        var queue = state.queue || [];
+        var curIdx = Number(st.playlist_cur_index) || 0;
+        var track = queue[curIdx] || null;
+        var nextUp = queue.length > curIdx + 1 ? queue[curIdx + 1] : null;
+        var mode = String(st.mode || 'stop');
+        var vol = Math.abs(Number(st['mixer volume']) || 0);
+        var muted = (Number(st['mixer volume']) || 0) < 0;
+        var repeat = Number(st['playlist repeat']) || 0;
+        var shuffle = Number(st['playlist shuffle']) || 0;
+        var time = Number(st.time) || 0;
+        var duration = Number(st.duration) || (track ? Number(track.duration) || 0 : 0);
+
+        var zoneLabel = (pMeta.name || 'Active Zone') + ' · ' + (pMeta.modelname || pMeta.model || 'ALSA Output');
+        var kicker = zoneLabel + ' · ' + (mode === 'play' ? 'PLAYING' : mode === 'pause' ? 'PAUSED' : 'STANDBY') +
+          (queue.length > 0 ? ' · TRACK ' + (curIdx + 1) + ' OF ' + queue.length : '');
+
+        var titleText = track ? (track.title || 'Untitled Track') : 'No Track Loaded';
+        var artistText = track ? (track.artist || track.albumartist || 'Unknown Artist') : 'Select an album, stream, or plugin track';
+        var albumParts = [];
+        if (track) {
+          if (track.album) albumParts.push(track.album);
+          if (track.year) albumParts.push(track.year);
+          if (track.genre) albumParts.push(track.genre);
+        }
+        var albumText = albumParts.length ? albumParts.join(' · ') : '—';
+
+        var techText = 'IDLE';
+        if (track) {
+          var sr = Number(track.samplerate) || 0;
+          var ss = Number(track.samplesize) || 0;
+          var fmt = String(track.type || 'AUDIO').toUpperCase();
+          var techParts = [fmt];
+          if (ss > 0) techParts.push(ss === 1 ? '1-bit DSD' : ss + '-bit PCM');
+          if (sr > 0) techParts.push((sr / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz');
+          if (track.bitrate) techParts.push(String(track.bitrate));
+          techParts.push('2ch Stereo');
+          if (track.replay_gain !== undefined) techParts.push('RG ' + track.replay_gain + ' dB');
+          techText = techParts.join(' · ');
+        }
+
+        var nextText = nextUp
+          ? 'Next Up: ' + (nextUp.title || 'Track') + ' — ' + (nextUp.artist || 'Unknown')
+          : 'Next Up: End of queue';
+
+        $('npKicker').textContent = kicker;
+        $('npTitle').textContent = titleText;
+        $('npSub').textContent = artistText;
+        $('npAlbum').textContent = albumText;
+        $('npTech').textContent = techText;
+        $('npNext').textContent = nextText;
+
+        $('kioskZoneLabel').textContent = ' · ' + zoneLabel;
+        $('kioskKicker').textContent = kicker;
+        $('kioskTitle').textContent = titleText;
+        $('kioskArtist').textContent = artistText;
+        $('kioskAlbum').textContent = albumText;
+        $('kioskTech').textContent = techText;
+        $('kioskNext').textContent = nextText;
+
+        var artUrl = resolveArt(track);
+        var artHtml = artUrl ? '<img src="' + escapeHtml(artUrl) + '" alt="" />' : '♪';
+        $('artBox').innerHTML = artHtml;
+        $('kioskArtBox').innerHTML = artHtml;
+
+        $('timeElapsed').textContent = formatTime(time);
+        $('timeTotal').textContent = duration > 0 ? formatTime(duration) : 'LIVE';
+        $('kioskElapsed').textContent = formatTime(time);
+        $('kioskTotal').textContent = duration > 0 ? formatTime(duration) : 'LIVE';
+
+        if (!state.seekDragging) {
+          var maxVal = duration > 0 ? Math.floor(duration) : 100;
+          var curVal = duration > 0 ? Math.floor(time) : 0;
+          $('seekSlider').max = maxVal;
+          $('seekSlider').value = curVal;
+          $('kioskSeekSlider').max = maxVal;
+          $('kioskSeekSlider').value = curVal;
+        }
+
+        var playLabel = mode === 'play' ? 'Pause' : 'Play';
+        var repLabel = 'Repeat: ' + (repeat === 1 ? 'Track' : repeat === 2 ? 'All' : 'Off');
+        var shufLabel = 'Shuffle: ' + (shuffle === 1 ? 'Songs' : shuffle === 2 ? 'Albums' : 'Off');
+        var muteLabel = muted ? 'Unmute' : 'Mute';
+
+        $('btnPlay').textContent = playLabel;
+        $('btnRepeat').textContent = repLabel;
+        $('btnShuffle').textContent = shufLabel;
+        $('btnMute').textContent = muteLabel;
+
+        $('kioskPlay').textContent = playLabel;
+        $('kioskRepeat').textContent = repLabel;
+        $('kioskShuffle').textContent = shufLabel;
+        $('kioskMute').textContent = muteLabel;
+
+        if (!state.volDragging) {
+          $('volSlider').value = vol;
+          $('volValue').textContent = vol + '%';
+          $('kioskVolSlider').value = vol;
+          $('kioskVolValue').textContent = vol + '%';
+        }
+
+        $('queueCount').textContent = String(queue.length);
+        var qHtml = '';
+        if (queue.length === 0) {
+          qHtml = '<div class="muted">Play queue is empty.</div>';
+        } else {
+          for (var i = 0; i < queue.length; i++) {
+            var qt = queue[i];
+            var isCur = i === curIdx;
+            qHtml +=
+              '<div class="list-item' + (isCur ? ' active-item' : '') + '">' +
+                '<div class="list-main" data-qjump="' + i + '">' +
+                  '<div class="list-title">' + (i + 1) + '. ' + escapeHtml(qt.title || 'Track') + '</div>' +
+                  '<div class="list-sub">' + escapeHtml(qt.artist || 'Unknown') + (qt.duration ? ' · ' + formatTime(qt.duration) : '') + '</div>' +
+                '</div>' +
+                '<div class="list-actions">' +
+                  '<button type="button" class="btn btn-sm" data-qdel="' + i + '">Remove</button>' +
+                '</div>' +
+              '</div>';
+          }
+        }
+        $('queueList').innerHTML = qHtml;
+      }
+
+      /* Pure ES5 Stereo 15-Band Spectrum & VU Canvas Animator */
+      function drawVuCanvas(canvas, isKiosk) {
+        if (!canvas || !canvas.getContext) return;
+        var ctx = canvas.getContext('2d');
+        var w = canvas.width;
+        var h = canvas.height;
+        var isLight = !isKiosk && document.body.className.indexOf('light') !== -1;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = isLight ? '#f8fafc' : '#0b0d11';
+        ctx.fillRect(0, 0, w, h);
+
+        var halfW = Math.floor((w - 18) / 2);
+        var channels = [
+          { label: 'L', bars: vuBarsL, x0: 6 },
+          { label: 'R', bars: vuBarsR, x0: halfW + 12 }
+        ];
+
+        for (var c = 0; c < channels.length; c++) {
+          var ch = channels[c];
+          var slotW = halfW / 15;
+          var barW = Math.max(3, Math.floor(slotW * 0.65));
+          var plotTop = 16;
+          var plotH = h - 22;
+
+          ctx.fillStyle = isLight ? '#52525b' : '#a1a1aa';
+          ctx.font = 'bold 10px Menlo, monospace';
+          ctx.fillText(ch.label + ' · 15-BAND', ch.x0, 11);
+
+          for (var b = 0; b < 15; b++) {
+            var val = ch.bars[b] || 0;
+            var x = ch.x0 + b * slotW;
+            var litH = Math.floor(val * plotH);
+            var yTop = plotTop + (plotH - litH);
+
+            ctx.fillStyle = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+            ctx.fillRect(x, plotTop, barW, plotH);
+
+            if (litH > 1) {
+              ctx.fillStyle = val > 0.84 ? '#ef4444' : val > 0.62 ? '#f59e0b' : '#10b981';
+              ctx.fillRect(x, yTop, barW, litH);
+            }
+          }
+        }
+      }
+
+      function tickMeters() {
+        var st = state.activePlayer || {};
+        var isPlaying = String(st.mode || '') === 'play';
+        vuPhase += 0.22;
+
+        for (var i = 0; i < 15; i++) {
+          var targetL = 0;
+          var targetR = 0;
+          if (isPlaying) {
+            var contour = 0.78 - Math.abs(i - 4) * 0.035;
+            var waveL = 0.55 + 0.35 * Math.sin(vuPhase * 1.3 + i * 0.7) + 0.1 * Math.cos(vuPhase * 2.7 + i);
+            var waveR = 0.55 + 0.35 * Math.sin(vuPhase * 1.3 + i * 0.75 + 0.4) + 0.1 * Math.cos(vuPhase * 2.5 + i);
+            targetL = Math.max(0.05, Math.min(0.96, contour * waveL));
+            targetR = Math.max(0.05, Math.min(0.96, contour * waveR));
+          }
+          vuBarsL[i] += (targetL - vuBarsL[i]) * (targetL > vuBarsL[i] ? 0.5 : 0.2);
+          vuBarsR[i] += (targetR - vuBarsR[i]) * (targetR > vuBarsR[i] ? 0.5 : 0.2);
+        }
+
+        if (state.kioskOpen) {
+          drawVuCanvas($('kioskVuCanvas'), true);
+        } else if (state.view === 'deck') {
+          drawVuCanvas($('deckVuCanvas'), false);
+        }
+      }
+
+      function setKioskOpen(open) {
+        state.kioskOpen = Boolean(open);
+        $('kioskOverlay').className = state.kioskOpen ? 'kiosk-overlay open' : 'kiosk-overlay';
+        if (state.kioskOpen) {
+          updateClock();
+          drawVuCanvas($('kioskVuCanvas'), true);
+        }
+      }
+
+      function renderServerAndZones() {
+        var info = state.serverInfo || {};
+        $('serverSummaryText').textContent =
+          'LMS / Daphile ' + (info.version || '') +
+          ' · Albums: ' + (info['info total albums'] || 0) +
+          ' · Artists: ' + (info['info total artists'] || 0) +
+          ' · Tracks: ' + (info['info total songs'] || 0);
+
+        var html = '';
+        if (state.players.length === 0) {
+          html = '<div class="muted">No Daphile players detected.</div>';
+        } else {
+          for (var i = 0; i < state.players.length; i++) {
+            var p = state.players[i];
+            var active = String(p.playerid) === state.activePlayerId;
+            var powered = String(p.power) !== '0';
+            html +=
+              '<div class="list-item' + (active ? ' active-item' : '') + '">' +
+                '<div class="list-main" data-zselect="' + escapeHtml(p.playerid) + '">' +
+                  '<div class="list-title">' + escapeHtml(p.name) + (active ? ' (Active)' : '') + '</div>' +
+                  '<div class="list-sub">' + escapeHtml(p.modelname || p.model || 'Squeezelite') + ' · ' + (powered ? 'Power On' : 'Standby') + '</div>' +
+                '</div>' +
+                '<div class="list-actions">' +
+                  '<button type="button" class="btn btn-sm" data-zpower="' + escapeHtml(p.playerid) + '" data-curpower="' + (powered ? '1' : '0') + '">' + (powered ? 'Power Off' : 'Power On') + '</button>' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-zselect="' + escapeHtml(p.playerid) + '">Select</button>' +
+                '</div>' +
+              '</div>';
+          }
+        }
+        $('zonesList').innerHTML = html;
+      }
+
+      /* Library loader */
+      function loadLibrary() {
+        var list = $('libList');
+        var crumbs = $('libCrumbs');
+        crumbs.style.display = 'none';
+        list.innerHTML = '<div class="muted">Loading ' + escapeHtml(state.libTab) + '...</div>';
+
+        var q = state.libSearch;
+        if (state.libTab === 'albums') {
+          if (state.selectedAlbum) {
+            crumbs.style.display = 'block';
+            crumbs.innerHTML = '<a href="javascript:void(0)" id="backToAlbums">&lt; All Albums</a> / ' + escapeHtml(state.selectedAlbum.album);
+            rpcCall('', ['titles', 0, 300, 'album_id:' + state.selectedAlbum.id, 'tags:adclKjyteuRoTIg', 'sort:tracknum'], function (err, res) {
+              if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+              renderTrackRows(res.titles_loop || []);
+            });
+            return;
+          }
+          var args = ['albums', 0, 200, 'tags:aljyesS'];
+          if (q) args.push('search:' + q);
+          rpcCall('', args, function (err, res) {
+            if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+            var items = res.albums_loop || [];
+            if (!items.length) { list.innerHTML = '<div class="muted">No albums found.</div>'; return; }
+            var html = '';
+            for (var i = 0; i < items.length; i++) {
+              var a = items[i];
+              html +=
+                '<div class="list-item">' +
+                  '<div class="list-main" data-open-album="' + escapeHtml(a.id) + '" data-album-name="' + escapeHtml(a.album) + '">' +
+                    '<div class="list-title">' + escapeHtml(a.album || 'Unknown Album') + '</div>' +
+                    '<div class="list-sub">' + escapeHtml(a.artist || 'Various Artists') + (a.year ? ' · ' + escapeHtml(a.year) : '') + '</div>' +
+                  '</div>' +
+                  '<div class="list-actions">' +
+                    '<button type="button" class="btn btn-sm" data-open-album="' + escapeHtml(a.id) + '" data-album-name="' + escapeHtml(a.album) + '">Tracks</button>' +
+                    '<button type="button" class="btn btn-sm btn-primary" data-play-album="' + escapeHtml(a.id) + '" data-mode="load">Play</button>' +
+                    '<button type="button" class="btn btn-sm" data-play-album="' + escapeHtml(a.id) + '" data-mode="add">Queue</button>' +
+                  '</div>' +
+                '</div>';
+            }
+            list.innerHTML = html;
+          });
+        } else if (state.libTab === 'artists') {
+          var aArgs = ['artists', 0, 250];
+          if (q) aArgs.push('search:' + q);
+          rpcCall('', aArgs, function (err, res) {
+            if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+            var items = res.artists_loop || [];
+            if (!items.length) { list.innerHTML = '<div class="muted">No artists found.</div>'; return; }
+            var html = '';
+            for (var i = 0; i < items.length; i++) {
+              var ar = items[i];
+              html +=
+                '<div class="list-item">' +
+                  '<div class="list-main" data-filter-artist="' + escapeHtml(ar.artist) + '">' +
+                    '<div class="list-title">' + escapeHtml(ar.artist || 'Artist') + '</div>' +
+                  '</div>' +
+                  '<div class="list-actions">' +
+                    '<button type="button" class="btn btn-sm" data-filter-artist="' + escapeHtml(ar.artist) + '">View Albums</button>' +
+                  '</div>' +
+                '</div>';
+            }
+            list.innerHTML = html;
+          });
+        } else if (state.libTab === 'tracks') {
+          var tArgs = ['titles', 0, 200, 'tags:adclKjyteuRoTIg', 'sort:albumtrack'];
+          if (q) tArgs.push('search:' + q);
+          rpcCall('', tArgs, function (err, res) {
+            if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+            renderTrackRows(res.titles_loop || []);
+          });
+        } else if (state.libTab === 'playlists') {
+          rpcCall('', ['playlists', 0, 200], function (err, res) {
+            if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+            var items = res.playlists_loop || [];
+            if (!items.length) { list.innerHTML = '<div class="muted">No playlists found.</div>'; return; }
+            var html = '';
+            for (var i = 0; i < items.length; i++) {
+              var pl = items[i];
+              html +=
+                '<div class="list-item">' +
+                  '<div class="list-main"><div class="list-title">' + escapeHtml(pl.playlist || 'Playlist') + '</div></div>' +
+                  '<div class="list-actions">' +
+                    '<button type="button" class="btn btn-sm btn-primary" data-play-playlist="' + escapeHtml(pl.id) + '" data-label="' + escapeHtml(pl.playlist) + '">Play</button>' +
+                  '</div>' +
+                '</div>';
+            }
+            list.innerHTML = html;
+          });
+        } else if (state.libTab === 'folders') {
+          var top = state.libFolderStack[state.libFolderStack.length - 1];
+          crumbs.style.display = 'block';
+          var cHtml = '';
+          for (var c = 0; c < state.libFolderStack.length; c++) {
+            if (c > 0) cHtml += ' / ';
+            cHtml += '<a href="javascript:void(0)" data-fcrumb="' + c + '">' + escapeHtml(state.libFolderStack[c].name) + '</a>';
+          }
+          crumbs.innerHTML = cHtml;
+          var fArgs = ['musicfolder', 0, 300, 'tags:u'];
+          if (top.id !== 'root') fArgs.push('folder_id:' + top.id);
+          rpcCall('', fArgs, function (err, res) {
+            if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
+            var items = res.folder_loop || [];
+            if (!items.length) { list.innerHTML = '<div class="muted">Folder is empty.</div>'; return; }
+            var html = '';
+            for (var i = 0; i < items.length; i++) {
+              var f = items[i];
+              var isDir = f.type === 'folder';
+              html +=
+                '<div class="list-item">' +
+                  '<div class="list-main" ' + (isDir ? 'data-open-folder="' + escapeHtml(f.id) + '" data-folder-name="' + escapeHtml(f.filename) + '"' : '') + '>' +
+                    '<div class="list-title">' + (isDir ? '[Folder] ' : '') + escapeHtml(f.filename || 'Item') + '</div>' +
+                  '</div>' +
+                  '<div class="list-actions">' +
+                    (isDir
+                      ? '<button type="button" class="btn btn-sm" data-open-folder="' + escapeHtml(f.id) + '" data-folder-name="' + escapeHtml(f.filename) + '">Open</button>'
+                      : '<button type="button" class="btn btn-sm btn-primary" data-play-url="' + escapeHtml(f.url || '') + '" data-play-track-id="' + escapeHtml(f.id) + '" data-label="' + escapeHtml(f.filename) + '" data-mode="load">Play</button>' +
+                        '<button type="button" class="btn btn-sm" data-play-url="' + escapeHtml(f.url || '') + '" data-play-track-id="' + escapeHtml(f.id) + '" data-label="' + escapeHtml(f.filename) + '" data-mode="add">Queue</button>') +
+                  '</div>' +
+                '</div>';
+            }
+            list.innerHTML = html;
+          });
+        }
+      }
+
+      function renderTrackRows(items) {
+        var list = $('libList');
+        if (!items.length) {
+          list.innerHTML = '<div class="muted">No tracks found.</div>';
+          return;
+        }
+        var html = '';
+        for (var i = 0; i < items.length; i++) {
+          var t = items[i];
+          html +=
+            '<div class="list-item">' +
+              '<div class="list-main">' +
+                '<div class="list-title">' + escapeHtml(t.title || 'Track') + '</div>' +
+                '<div class="list-sub">' + escapeHtml(t.artist || 'Unknown') + ' · ' + escapeHtml(t.album || '') + (t.duration ? ' · ' + formatTime(t.duration) : '') + '</div>' +
+              '</div>' +
+              '<div class="list-actions">' +
+                '<button type="button" class="btn btn-sm btn-primary" data-play-track-id="' + escapeHtml(t.id) + '" data-play-url="' + escapeHtml(t.url || '') + '" data-label="' + escapeHtml(t.title) + '" data-mode="load">Play</button>' +
+                '<button type="button" class="btn btn-sm" data-play-track-id="' + escapeHtml(t.id) + '" data-play-url="' + escapeHtml(t.url || '') + '" data-label="' + escapeHtml(t.title) + '" data-mode="insert">Next</button>' +
+                '<button type="button" class="btn btn-sm" data-play-track-id="' + escapeHtml(t.id) + '" data-play-url="' + escapeHtml(t.url || '') + '" data-label="' + escapeHtml(t.title) + '" data-mode="add">Queue</button>' +
+              '</div>' +
+            '</div>';
+        }
+        list.innerHTML = html;
+      }
+
+      /* Radio loader */
+      function loadRadio() {
+        var builtin = [
+          { name: 'Radio Paradise — Main Mix (FLAC)', url: 'http://stream.radioparadise.com/flac', desc: 'FLAC 16/44.1 Lossless' },
+          { name: 'Radio Paradise — Mellow Mix (FLAC)', url: 'http://stream.radioparadise.com/mellow-flac', desc: 'FLAC 16/44.1 Lossless' },
+          { name: 'Naim Radio (FLAC)', url: 'http://mscp3.live-streams.nl:8360/jazz-flac.flac', desc: 'FLAC Audiophile Mix' }
+        ];
+        rpcCall('', ['favorites', 'items', 0, 100, 'want_url:1'], function (err, res) {
+          var favs = (!err && res && res.loop_loop) ? res.loop_loop : [];
+          var combined = [];
+          for (var i = 0; i < favs.length; i++) {
+            if (favs[i].url) {
+              combined.push({ name: favs[i].name || 'Favorite', url: favs[i].url, desc: 'Daphile Favorite' });
+            }
+          }
+          if (combined.length === 0) combined = builtin;
+          var html = '';
+          for (var j = 0; j < combined.length; j++) {
+            var st = combined[j];
+            html +=
+              '<div class="list-item">' +
+                '<div class="list-main">' +
+                  '<div class="list-title">' + escapeHtml(st.name) + '</div>' +
+                  '<div class="list-sub">' + escapeHtml(st.desc) + ' · ' + escapeHtml(st.url) + '</div>' +
+                '</div>' +
+                '<div class="list-actions">' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-stream-url="' + escapeHtml(st.url) + '" data-stream-name="' + escapeHtml(st.name) + '">Tune In</button>' +
+                '</div>' +
+              '</div>';
+          }
+          $('radioList').innerHTML = html;
+        });
+      }
+
+      /* Plugins loader */
+      function loadPlugins() {
+        $('pluginGrid').innerHTML = '<div class="muted" style="padding:6px;">Scanning installed plugins...</div>';
+        var found = {};
+        var ordered = [];
+        var knownNames = {
+          youtube: 'YouTube',
+          spotty: 'Spotify',
+          spotify: 'Spotify',
+          soundcloud: 'SoundCloud',
+          tidal: 'TIDAL',
+          qobuz: 'Qobuz'
+        };
+
+        function addPlugin(cmd, name) {
+          if (!cmd) return;
+          var key = String(cmd).toLowerCase();
+          if (found[key]) return;
+          found[key] = true;
+          ordered.push({
+            id: key,
+            cmd: String(cmd),
+            name: (name && String(name).split('\n')[0]) || knownNames[key] || String(cmd)
+          });
+        }
+
+        rpcCall(state.activePlayerId, ['apps', 0, 100], function (err, res) {
+          if (!err && res) {
+            var loop = res.appss_loop || res.apps_loop || [];
+            for (var i = 0; i < loop.length; i++) {
+              addPlugin(loop[i].cmd, loop[i].name);
+            }
+          }
+          rpcCall(state.activePlayerId, ['menu', 0, 200], function (mErr, mRes) {
+            if (!mErr && mRes && mRes.item_loop) {
+              for (var j = 0; j < mRes.item_loop.length; j++) {
+                var it = mRes.item_loop[j];
+                var node = String(it.node || '').toLowerCase();
+                if ((node === 'myapps' || node === 'apps') && it.actions && it.actions.go && it.actions.go.cmd) {
+                  addPlugin(it.actions.go.cmd[0], it.text || it.name);
+                }
+              }
+            }
+            var probes = ['youtube', 'spotty', 'soundcloud', 'tidal', 'qobuz'];
+            var pending = probes.length;
+            function finishProbes() {
+              state.plugins = ordered;
+              renderPluginGrid();
+              if (ordered.length > 0) {
+                if (!state.selectedPlugin) selectPlugin(ordered[0]);
+              } else {
+                $('pluginItemsList').innerHTML = '<div class="muted">No LMS streaming plugins detected. Enable YouTube, Spotty, SoundCloud, TIDAL, or Qobuz in Daphile LMS settings.</div>';
+              }
+            }
+            for (var k = 0; k < probes.length; k++) {
+              (function (pCmd) {
+                if (found[pCmd]) {
+                  pending--;
+                  if (pending === 0) finishProbes();
+                  return;
+                }
+                rpcCall(state.activePlayerId, [pCmd, 'items', 0, 1], function (pErr, pRes) {
+                  if (!pErr && pRes && (pRes.item_loop || pRes.loop_loop || pRes.title !== undefined)) {
+                    addPlugin(pCmd, pRes.title || knownNames[pCmd] || pCmd);
+                  }
+                  pending--;
+                  if (pending === 0) finishProbes();
+                });
+              })(probes[k]);
+            }
+          });
+        });
+      }
+
+      function renderPluginGrid() {
+        var html = '';
+        for (var i = 0; i < state.plugins.length; i++) {
+          var p = state.plugins[i];
+          var isAct = state.selectedPlugin && state.selectedPlugin.id === p.id;
+          html +=
+            '<div class="plugin-card-wrap">' +
+              '<button type="button" class="plugin-card' + (isAct ? ' active' : '') + '" data-select-plugin="' + escapeHtml(p.id) + '">' +
+                '<div style="font-weight: 700; font-size: 13px;">' + escapeHtml(p.name) + '</div>' +
+                '<div class="muted" style="font-family: Menlo, monospace;">' + escapeHtml(p.cmd) + '</div>' +
+              '</button>' +
+            '</div>';
+        }
+        $('pluginGrid').innerHTML = html || '<div class="muted" style="padding:6px;">No installed plugins found.</div>';
+      }
+
+      function selectPlugin(plugin) {
+        state.selectedPlugin = plugin;
+        state.pluginStack = [{ label: plugin.name }];
+        state.pluginRootSearchItem = null;
+        $('pluginSearchInput').value = '';
+        renderPluginGrid();
+        loadPluginLevel(true);
+      }
+
+      var currentPluginItems = [];
+
+      function loadPluginLevel(isRoot) {
+        if (!state.selectedPlugin) return;
+        var top = state.pluginStack[state.pluginStack.length - 1];
+        var cHtml = '';
+        for (var c = 0; c < state.pluginStack.length; c++) {
+          if (c > 0) cHtml += ' / ';
+          cHtml += '<a href="javascript:void(0)" data-pcrumb="' + c + '">' + escapeHtml(state.pluginStack[c].label) + '</a>';
+        }
+        $('pluginCrumbs').innerHTML = cHtml;
+        $('pluginItemsList').innerHTML = '<div class="muted">Loading items...</div>';
+
+        var baseCmd = (top.cmd && top.cmd.length) ? top.cmd.slice() : [state.selectedPlugin.cmd, 'items'];
+        var args = baseCmd.concat([0, 150]);
+        if (top.params) {
+          for (var key in top.params) {
+            if (Object.prototype.hasOwnProperty.call(top.params, key)) {
+              args.push(key + ':' + top.params[key]);
+            }
+          }
+        } else if (top.itemId) {
+          args.push('item_id:' + top.itemId);
+        }
+        if (top.search) {
+          args.push('search:' + top.search);
+        }
+        args.push('want_url:1');
+
+        rpcCall(state.activePlayerId, args, function (err, res) {
+          if (err) {
+            $('pluginItemsList').innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>';
+            return;
+          }
+          var rawLoop = res.item_loop || res.loop_loop || [];
+          currentPluginItems = rawLoop;
+          if (isRoot) {
+            for (var r = 0; r < rawLoop.length; r++) {
+              if (String(rawLoop[r].type || '').toLowerCase() === 'search' || rawLoop[r].input) {
+                state.pluginRootSearchItem = rawLoop[r];
+                break;
+              }
+            }
+          }
+          if (!rawLoop.length) {
+            $('pluginItemsList').innerHTML = '<div class="muted">No items returned.</div>';
+            return;
+          }
+          var html = '';
+          for (var i = 0; i < rawLoop.length; i++) {
+            var raw = rawLoop[i];
+            var title = String(raw.name || raw.title || raw.text || 'Item').split('\n')[0];
+            var rawType = String(raw.type || '').toLowerCase();
+            var isSearch = rawType === 'search' || Boolean(raw.input);
+            var hasItems = Boolean(Number(raw.hasitems) === 1 || raw.hasitems === true || rawType === 'link' || rawType === 'opml' || (raw.actions && raw.actions.go));
+            var isAudio = Boolean(Number(raw.isaudio) === 1 || raw.isaudio === true || rawType === 'audio' || rawType === 'playlist' || (raw.actions && raw.actions.play) || raw.url);
+
+            html +=
+              '<div class="list-item">' +
+                '<div class="list-main" data-pindex="' + i + '">' +
+                  '<div class="list-title">' + (isSearch ? '[Search] ' : (hasItems && !isAudio ? '[Folder] ' : '')) + escapeHtml(title) + '</div>' +
+                  (raw.artist || raw.album ? '<div class="list-sub">' + escapeHtml(raw.artist || raw.album) + '</div>' : '') +
+                '</div>' +
+                '<div class="list-actions">' +
+                  (isSearch
+                    ? '<button type="button" class="btn btn-sm" data-psearch="' + i + '">Search</button>'
+                    : (hasItems ? '<button type="button" class="btn btn-sm" data-popen="' + i + '">Open</button>' : '') +
+                      (isAudio
+                        ? '<button type="button" class="btn btn-sm btn-primary" data-pplay="' + i + '" data-mode="play">Play</button>' +
+                          '<button type="button" class="btn btn-sm" data-pplay="' + i + '" data-mode="insert">Next</button>' +
+                          '<button type="button" class="btn btn-sm" data-pplay="' + i + '" data-mode="add">Queue</button>'
+                        : '')) +
+                '</div>' +
+              '</div>';
+          }
+          $('pluginItemsList').innerHTML = html;
+        });
+      }
+
+      /* View switching */
+      function switchView(viewName) {
+        state.view = viewName;
+        var views = ['deck', 'library', 'radio', 'plugins', 'zones'];
+        for (var i = 0; i < views.length; i++) {
+          $('view-' + views[i]).style.display = views[i] === viewName ? 'block' : 'none';
+        }
+        var btns = $('navTabs').getElementsByTagName('button');
+        for (var j = 0; j < btns.length; j++) {
+          var isAct = btns[j].getAttribute('data-view') === viewName;
+          btns[j].className = 'nav-btn' + (isAct ? ' active' : '');
+        }
+        if (viewName === 'library') loadLibrary();
+        if (viewName === 'radio') loadRadio();
+        if (viewName === 'plugins' && state.plugins.length === 0) loadPlugins();
+      }
+
+      /* Transport helper bindings for both Deck & Kiosk */
+      function doPlayPause() {
+        if (!state.activePlayerId) return;
+        var st = state.activePlayer || {};
+        if (String(st.mode) === 'play') {
+          rpcCall(state.activePlayerId, ['pause', 1], refreshStatus);
+        } else {
+          rpcCall(state.activePlayerId, ['power', 1], function () {
+            rpcCall(state.activePlayerId, ['play'], refreshStatus);
+          });
+        }
+      }
+      function doStop() { rpcCall(state.activePlayerId, ['stop'], refreshStatus); }
+      function doPrev() { rpcCall(state.activePlayerId, ['playlist', 'index', '-1'], refreshStatus); }
+      function doNext() { rpcCall(state.activePlayerId, ['playlist', 'index', '+1'], refreshStatus); }
+      function doRepeat() {
+        var cur = Number((state.activePlayer || {})['playlist repeat']) || 0;
+        rpcCall(state.activePlayerId, ['playlist', 'repeat', (cur + 1) % 3], refreshStatus);
+      }
+      function doShuffle() {
+        var cur = Number((state.activePlayer || {})['playlist shuffle']) || 0;
+        rpcCall(state.activePlayerId, ['playlist', 'shuffle', (cur + 1) % 3], refreshStatus);
+      }
+      function doMute() {
+        var muted = (Number((state.activePlayer || {})['mixer volume']) || 0) < 0;
+        rpcCall(state.activePlayerId, ['mixer', 'muting', muted ? 0 : 1], refreshStatus);
+      }
+
+      $('navTabs').addEventListener('click', function (e) {
+        var btn = e.target;
+        if (btn && btn.getAttribute('data-view')) {
+          switchView(btn.getAttribute('data-view'));
+        }
+      });
+
+      $('zoneSelect').addEventListener('change', function () {
+        state.activePlayerId = this.value;
+        refreshStatus();
+        renderServerAndZones();
+      });
+
+      $('themeBtn').addEventListener('click', function () {
+        var isLight = document.body.className.indexOf('light') !== -1;
+        document.body.className = isLight ? '' : 'light';
+        this.textContent = isLight ? 'Light' : 'Dark';
+        try {
+          localStorage.setItem(STORAGE_THEME_KEY, isLight ? 'dark' : 'light');
+        } catch (e) {}
+      });
+
+      $('btnOpenKioskTop').addEventListener('click', function () { setKioskOpen(true); });
+      $('btnOpenKioskCard').addEventListener('click', function () { setKioskOpen(true); });
+      $('btnExitKiosk').addEventListener('click', function () { setKioskOpen(false); });
+
+      $('btnPlay').addEventListener('click', doPlayPause);
+      $('kioskPlay').addEventListener('click', doPlayPause);
+      $('btnStop').addEventListener('click', doStop);
+      $('kioskStop').addEventListener('click', doStop);
+      $('btnPrev').addEventListener('click', doPrev);
+      $('kioskPrev').addEventListener('click', doPrev);
+      $('btnNext').addEventListener('click', doNext);
+      $('kioskNextBtn').addEventListener('click', doNext);
+      $('btnRepeat').addEventListener('click', doRepeat);
+      $('kioskRepeat').addEventListener('click', doRepeat);
+      $('btnShuffle').addEventListener('click', doShuffle);
+      $('kioskShuffle').addEventListener('click', doShuffle);
+      $('btnMute').addEventListener('click', doMute);
+      $('kioskMute').addEventListener('click', doMute);
+
+      $('btnClearQueue').addEventListener('click', function () {
+        rpcCall(state.activePlayerId, ['playlist', 'clear'], function () {
+          notify('Queue cleared');
+          refreshStatus();
+        });
+      });
+
+      function bindSeek(el) {
+        el.addEventListener('touchstart', function () { state.seekDragging = true; });
+        el.addEventListener('mousedown', function () { state.seekDragging = true; });
+        el.addEventListener('change', function () {
+          state.seekDragging = false;
+          rpcCall(state.activePlayerId, ['time', Number(this.value) || 0], refreshStatus);
+        });
+      }
+      bindSeek($('seekSlider'));
+      bindSeek($('kioskSeekSlider'));
+
+      function bindVol(el) {
+        el.addEventListener('touchstart', function () { state.volDragging = true; });
+        el.addEventListener('mousedown', function () { state.volDragging = true; });
+        el.addEventListener('input', function () {
+          $('volValue').textContent = this.value + '%';
+          $('kioskVolValue').textContent = this.value + '%';
+        });
+        el.addEventListener('change', function () {
+          state.volDragging = false;
+          rpcCall(state.activePlayerId, ['mixer', 'volume', Number(this.value) || 0], refreshStatus);
+        });
+      }
+      bindVol($('volSlider'));
+      bindVol($('kioskVolSlider'));
+
+      /* Queue click delegation */
+      $('queueList').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          if (el.getAttribute('data-qjump') !== null) {
+            var idx = Number(el.getAttribute('data-qjump'));
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              rpcCall(state.activePlayerId, ['playlist', 'index', idx], function () {
+                rpcCall(state.activePlayerId, ['play'], refreshStatus);
+              });
+            });
+            return;
+          }
+          if (el.getAttribute('data-qdel') !== null) {
+            var delIdx = Number(el.getAttribute('data-qdel'));
+            rpcCall(state.activePlayerId, ['playlist', 'delete', delIdx], refreshStatus);
+            return;
+          }
+          el = el.parentNode;
+        }
+      });
+
+      /* Library click delegation */
+      $('libTabs').addEventListener('click', function (e) {
+        var t = e.target;
+        var tab = t && t.getAttribute('data-lib');
+        if (!tab) return;
+        state.libTab = tab;
+        state.selectedAlbum = null;
+        var btns = this.getElementsByTagName('button');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].className = 'btn' + (btns[i].getAttribute('data-lib') === tab ? ' btn-primary' : '');
+        }
+        loadLibrary();
+      });
+
+      $('libSearchForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.selectedAlbum = null;
+        state.libSearch = $('libSearchInput').value.replace(/^\s+|\s+$/g, '');
+        loadLibrary();
+      });
+
+      $('libClearBtn').addEventListener('click', function () {
+        $('libSearchInput').value = '';
+        state.libSearch = '';
+        state.selectedAlbum = null;
+        state.libFolderStack = [{ id: 'root', name: 'Music Folders' }];
+        loadLibrary();
+      });
+
+      $('libCrumbs').addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.id === 'backToAlbums') {
+          state.selectedAlbum = null;
+          loadLibrary();
+          return;
+        }
+        if (t && t.getAttribute('data-fcrumb') !== null) {
+          var idx = Number(t.getAttribute('data-fcrumb'));
+          state.libFolderStack = state.libFolderStack.slice(0, idx + 1);
+          loadLibrary();
+        }
+      });
+
+      $('libList').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          if (el.getAttribute('data-open-album')) {
+            state.selectedAlbum = { id: el.getAttribute('data-open-album'), album: el.getAttribute('data-album-name') || 'Album' };
+            loadLibrary();
+            return;
+          }
+          if (el.getAttribute('data-play-album')) {
+            var albId = el.getAttribute('data-play-album');
+            var albMode = el.getAttribute('data-mode') || 'load';
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              rpcCall(state.activePlayerId, ['playlistcontrol', 'cmd:' + albMode, 'album_id:' + albId], function (err) {
+                if (err) notify(err.message);
+                else {
+                  notify(albMode === 'load' ? 'Playing album' : 'Added album to queue');
+                  if (albMode === 'load') rpcCall(state.activePlayerId, ['play'], refreshStatus);
+                  else refreshStatus();
+                }
+              });
+            });
+            return;
+          }
+          if (el.getAttribute('data-filter-artist')) {
+            state.libTab = 'albums';
+            state.libSearch = el.getAttribute('data-filter-artist');
+            $('libSearchInput').value = state.libSearch;
+            var btns = $('libTabs').getElementsByTagName('button');
+            for (var b = 0; b < btns.length; b++) {
+              btns[b].className = 'btn' + (btns[b].getAttribute('data-lib') === 'albums' ? ' btn-primary' : '');
+            }
+            loadLibrary();
+            return;
+          }
+          if (el.getAttribute('data-play-playlist')) {
+            var plId = el.getAttribute('data-play-playlist');
+            var plName = el.getAttribute('data-label') || 'Playlist';
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              rpcCall(state.activePlayerId, ['playlistcontrol', 'cmd:load', 'playlist_id:' + plId], function () {
+                notify('Playing "' + plName + '"');
+                rpcCall(state.activePlayerId, ['play'], refreshStatus);
+              });
+            });
+            return;
+          }
+          if (el.getAttribute('data-open-folder')) {
+            state.libFolderStack.push({ id: el.getAttribute('data-open-folder'), name: el.getAttribute('data-folder-name') || 'Folder' });
+            loadLibrary();
+            return;
+          }
+          if (el.getAttribute('data-play-track-id') || el.getAttribute('data-play-url')) {
+            var tUrl = el.getAttribute('data-play-url');
+            var tId = el.getAttribute('data-play-track-id');
+            var tLabel = el.getAttribute('data-label') || 'Track';
+            var mode = el.getAttribute('data-mode') || 'load';
+            var verb = mode === 'load' ? 'play' : mode === 'insert' ? 'insert' : 'add';
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              var cmd = tUrl
+                ? ['playlist', verb, tUrl, tLabel]
+                : ['playlistcontrol', 'cmd:' + mode, 'track_id:' + tId];
+              rpcCall(state.activePlayerId, cmd, function (err) {
+                if (err) notify(err.message);
+                else {
+                  notify(mode === 'load' ? 'Playing "' + tLabel + '"' : 'Updated queue');
+                  if (mode === 'load') rpcCall(state.activePlayerId, ['play'], refreshStatus);
+                  else refreshStatus();
+                }
+              });
+            });
+            return;
+          }
+          el = el.parentNode;
+        }
+      });
+
+      /* Radio click & form */
+      $('radioUrlForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var url = $('radioUrlInput').value.replace(/^\s+|\s+$/g, '');
+        if (!url) return;
+        rpcCall(state.activePlayerId, ['power', 1], function () {
+          rpcCall(state.activePlayerId, ['playlist', 'play', url, 'Direct Stream'], function (err) {
+            if (err) notify(err.message);
+            else {
+              notify('Streaming station');
+              refreshStatus();
+            }
+          });
+        });
+      });
+
+      $('radioList').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          if (el.getAttribute('data-stream-url')) {
+            var url = el.getAttribute('data-stream-url');
+            var name = el.getAttribute('data-stream-name') || 'Stream';
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              rpcCall(state.activePlayerId, ['playlist', 'play', url, name], function (err) {
+                if (err) notify(err.message);
+                else {
+                  notify('Tuned into ' + name);
+                  refreshStatus();
+                }
+              });
+            });
+            return;
+          }
+          el = el.parentNode;
+        }
+      });
+
+      /* Plugins events */
+      $('btnRefreshPlugins').addEventListener('click', loadPlugins);
+
+      $('pluginGrid').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          var pid = el.getAttribute('data-select-plugin');
+          if (pid) {
+            for (var i = 0; i < state.plugins.length; i++) {
+              if (state.plugins[i].id === pid) {
+                selectPlugin(state.plugins[i]);
+                return;
+              }
+            }
+          }
+          el = el.parentNode;
+        }
+      });
+
+      $('pluginSearchForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!state.selectedPlugin) return;
+        var q = $('pluginSearchInput').value.replace(/^\s+|\s+$/g, '');
+        if (!q) {
+          selectPlugin(state.selectedPlugin);
+          return;
+        }
+        var target = state.pluginRootSearchItem;
+        var go = target && target.actions && target.actions.go;
+        var entry = {
+          label: 'Search: "' + q + '"',
+          itemId: target ? (target.id || (go && go.params && go.params.item_id)) : undefined,
+          cmd: go && go.cmd ? go.cmd : undefined,
+          params: go && go.params ? go.params : undefined,
+          search: q
+        };
+        state.pluginStack = [{ label: state.selectedPlugin.name }, entry];
+        loadPluginLevel(false);
+      });
+
+      $('pluginClearBtn').addEventListener('click', function () {
+        if (state.selectedPlugin) selectPlugin(state.selectedPlugin);
+      });
+
+      $('pluginCrumbs').addEventListener('click', function (e) {
+        var idxAttr = e.target && e.target.getAttribute('data-pcrumb');
+        if (idxAttr === null || idxAttr === undefined) return;
+        var idx = Number(idxAttr);
+        state.pluginStack = state.pluginStack.slice(0, idx + 1);
+        loadPluginLevel(idx === 0);
+      });
+
+      $('pluginItemsList').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          if (el.getAttribute('data-psearch') !== null) {
+            var sIdx = Number(el.getAttribute('data-psearch'));
+            state.pluginRootSearchItem = currentPluginItems[sIdx] || null;
+            $('pluginSearchInput').focus();
+            return;
+          }
+          if (el.getAttribute('data-popen') !== null) {
+            var oIdx = Number(el.getAttribute('data-popen'));
+            var raw = currentPluginItems[oIdx];
+            if (!raw) return;
+            var go = raw.actions && (raw.actions.go || raw.actions['do']);
+            state.pluginStack.push({
+              label: String(raw.name || raw.title || raw.text || 'Folder').split('\n')[0],
+              itemId: raw.id || (go && go.params && go.params.item_id),
+              cmd: go && go.cmd ? go.cmd : undefined,
+              params: (go && go.params) || raw.params || undefined
+            });
+            loadPluginLevel(false);
+            return;
+          }
+          if (el.getAttribute('data-pplay') !== null) {
+            var pIdx = Number(el.getAttribute('data-pplay'));
+            var verb = el.getAttribute('data-mode') || 'play';
+            var pRaw = currentPluginItems[pIdx];
+            if (!pRaw || !state.selectedPlugin) return;
+            var title = String(pRaw.name || pRaw.title || pRaw.text || 'Stream').split('\n')[0];
+            rpcCall(state.activePlayerId, ['power', 1], function () {
+              if (verb === 'play' && pRaw.actions && pRaw.actions.play && pRaw.actions.play.cmd) {
+                var pc = pRaw.actions.play.cmd.slice();
+                if (pRaw.actions.play.params) {
+                  for (var k in pRaw.actions.play.params) {
+                    if (Object.prototype.hasOwnProperty.call(pRaw.actions.play.params, k)) {
+                      pc.push(k + ':' + pRaw.actions.play.params[k]);
+                    }
+                  }
+                }
+                rpcCall(state.activePlayerId, pc, function () {
+                  notify('Playing "' + title + '"');
+                  refreshStatus();
+                });
+              } else if (pRaw.id) {
+                rpcCall(state.activePlayerId, [state.selectedPlugin.cmd, 'playlist', verb, 'item_id:' + pRaw.id], function (err) {
+                  if (err && pRaw.url) {
+                    rpcCall(state.activePlayerId, ['playlist', verb, pRaw.url, title], function () {
+                      notify('Queued "' + title + '"');
+                      refreshStatus();
+                    });
+                  } else {
+                    notify('Playing "' + title + '"');
+                    refreshStatus();
+                  }
+                });
+              } else if (pRaw.url) {
+                rpcCall(state.activePlayerId, ['playlist', verb, pRaw.url, title], function () {
+                  notify('Queued "' + title + '"');
+                  refreshStatus();
+                });
+              }
+            });
+            return;
+          }
+          if (el.getAttribute('data-pindex') !== null) {
+            var rowIdx = Number(el.getAttribute('data-pindex'));
+            var rowRaw = currentPluginItems[rowIdx];
+            if (!rowRaw) return;
+            if (String(rowRaw.type || '').toLowerCase() === 'search' || rowRaw.input) {
+              state.pluginRootSearchItem = rowRaw;
+              $('pluginSearchInput').focus();
+            } else if (rowRaw.hasitems || (rowRaw.actions && rowRaw.actions.go)) {
+              var g = rowRaw.actions && (rowRaw.actions.go || rowRaw.actions['do']);
+              state.pluginStack.push({
+                label: String(rowRaw.name || rowRaw.title || rowRaw.text || 'Folder').split('\n')[0],
+                itemId: rowRaw.id || (g && g.params && g.params.item_id),
+                cmd: g && g.cmd ? g.cmd : undefined,
+                params: (g && g.params) || rowRaw.params || undefined
+              });
+              loadPluginLevel(false);
+            }
+            return;
+          }
+          el = el.parentNode;
+        }
+      });
+
+      /* Zones events */
+      $('zonesList').addEventListener('click', function (e) {
+        var el = e.target;
+        while (el && el !== this) {
+          if (el.getAttribute('data-zpower')) {
+            var pid = el.getAttribute('data-zpower');
+            var cur = el.getAttribute('data-curpower') === '1';
+            rpcCall(pid, ['power', cur ? 0 : 1], function () {
+              refreshOverview(refreshStatus);
+            });
+            return;
+          }
+          if (el.getAttribute('data-zselect')) {
+            state.activePlayerId = el.getAttribute('data-zselect');
+            $('zoneSelect').value = state.activePlayerId;
+            refreshStatus();
+            renderServerAndZones();
+            notify('Switched active zone');
+            return;
+          }
+          el = el.parentNode;
+        }
+      });
+
+      $('hostForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var val = $('hostUrlInput').value.replace(/^\s+|\s+$/g, '');
+        if (!val) return;
+        if (val.indexOf('http://') !== 0 && val.indexOf('https://') !== 0) {
+          val = 'http://' + val;
+        }
+        state.hostUrl = val;
+        state.useDirectSameOrigin = (val === (window.location.protocol + '//' + window.location.host) && window.location.port === '9000');
+        try {
+          localStorage.setItem(STORAGE_HOST_KEY, val);
+        } catch (err) {}
+        refreshOverview(refreshStatus);
+      });
+
+      /* Init */
+      try {
+        if (localStorage.getItem(STORAGE_THEME_KEY) === 'light') {
+          document.body.className = 'light';
+          $('themeBtn').textContent = 'Dark';
+        }
+      } catch (e) {}
+
+      detectTransport();
+      updateClock();
+      if ((window.location.search || '').indexOf('kiosk=1') !== -1 || (window.location.search || '').indexOf('display=1') !== -1) {
+        setKioskOpen(true);
+      }
+
+      refreshOverview(refreshStatus);
+      setInterval(refreshStatus, 1800);
+      setInterval(tickMeters, 90);
+      setInterval(updateClock, 15000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+PLUGIN_RADIOPARADISESTREAMS
+	EN	Radio Paradise (Stream Links)
+	RO	Radio Paradise (Stream Links)
+
+PLUGIN_RADIOPARADISESTREAMS_DESC
+	EN	Select Radio Paradise channels (Main, Mellow, Rock, Global, Radio 2050, Serenity) and exact stream formats including FLAC + Metadata, lossless FLAC, AAC 320, and MP3 192.
+	RO	Selectează canalele Radio Paradise (Main, Mellow, Rock, Global, Radio 2050, Serenity) și formatul dorit: FLAC + Metadata, FLAC simplu, AAC 320 sau MP3 192.
