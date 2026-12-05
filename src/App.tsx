@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AddToPlaylistModal } from './components/AddToPlaylistModal';
 import { AudioOptionsView } from './components/AudioOptionsView';
 import { ConnectionModal } from './components/ConnectionModal';
 import { KioskDisplayOverlay } from './components/KioskDisplayOverlay';
@@ -13,9 +14,21 @@ import { StudioDeckView } from './components/StudioDeckView';
 import { SystemDiagnosticsView } from './components/SystemDiagnosticsView';
 import { TopBar } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
+import { TuneInView } from './components/TuneInView';
 import { useDaphileController } from './hooks/useDaphileController';
-import type { AppView } from './types/daphile';
+import type {
+  AlbumItem,
+  AppView,
+  AudioTrack,
+  FolderItem,
+  PlaylistItem,
+} from './types/daphile';
 import { focusInitialControl, initTvDpadNavigation } from './utils/tvDpadNavigation';
+
+type PlaylistAddTarget =
+  | { kind: 'album'; label: string; album: AlbumItem }
+  | { kind: 'track'; label: string; track: AudioTrack }
+  | { kind: 'folder'; label: string; folder: FolderItem };
 
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('deck');
@@ -28,6 +41,7 @@ export default function App() {
     return sp.get('kiosk') === '1' || sp.get('display') === '1';
   });
   const [isDark, setIsDark] = useState(true);
+  const [playlistTarget, setPlaylistTarget] = useState<PlaylistAddTarget | null>(null);
 
   const ctrl = useDaphileController();
 
@@ -41,6 +55,10 @@ export default function App() {
   useEffect(() => {
     return initTvDpadNavigation({
       onBack: () => {
+        if (playlistTarget) {
+          setPlaylistTarget(null);
+          return true;
+        }
         if (kioskOpen) {
           setKioskOpen(false);
           return true;
@@ -60,7 +78,7 @@ export default function App() {
         return false;
       },
     });
-  }, [connectOpen, kioskOpen, powerModalOpen, zonesDrawerOpen]);
+  }, [connectOpen, kioskOpen, playlistTarget, powerModalOpen, zonesDrawerOpen]);
 
   // Auto-focus first control when opening a dialog/kiosk in TV D-pad mode
   useEffect(() => {
@@ -94,6 +112,11 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (playlistTarget) {
+          e.preventDefault();
+          setPlaylistTarget(null);
+          return;
+        }
         if (kioskOpen) {
           e.preventDefault();
           setKioskOpen(false);
@@ -179,9 +202,83 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [connectOpen, ctrl, kioskOpen, powerModalOpen, zonesDrawerOpen]);
+  }, [connectOpen, ctrl, kioskOpen, playlistTarget, powerModalOpen, zonesDrawerOpen]);
 
   const activeArt = ctrl.currentTrack ? ctrl.getArtworkFor(ctrl.currentTrack) : undefined;
+
+  const toggleAlbumFavorite = (album: AlbumItem) => {
+    ctrl.toggleMediaFavorite({
+      kind: 'album',
+      targetId: album.id,
+      title: album.title,
+      subtitle: `${album.artist}${album.year ? ` · ${album.year}` : ''}`,
+      artworkUrl: album.artworkUrl,
+      coverId: album.coverId,
+      hasCoverArt: album.hasCoverArt,
+      year: album.year,
+      genre: album.genre,
+      spec: album.formatSummary || (album.isHiRes ? 'Hi-Res Lossless' : undefined),
+      album,
+    });
+  };
+
+  const toggleTrackFavorite = (track: AudioTrack) => {
+    ctrl.toggleMediaFavorite({
+      kind: 'track',
+      targetId: track.id,
+      title: track.title,
+      subtitle: `${track.artist}${track.album ? ` · ${track.album}` : ''}`,
+      artworkUrl: track.artworkUrl,
+      coverId: track.coverId,
+      hasCoverArt: track.hasCoverArt,
+      year: track.year,
+      genre: track.genre,
+      spec: track.format,
+      url: track.url,
+      track,
+    });
+  };
+
+  const toggleFolderFavorite = (item: FolderItem) => {
+    ctrl.toggleMediaFavorite({
+      kind: 'folder',
+      targetId: item.id,
+      title: item.name,
+      subtitle: item.type === 'folder' ? 'Music Folder' : 'Folder Track',
+      spec: item.formatBadge,
+      url: item.url,
+      folder: item,
+    });
+  };
+
+  const togglePlaylistFavorite = (playlist: PlaylistItem) => {
+    ctrl.toggleMediaFavorite({
+      kind: 'playlist',
+      targetId: playlist.id,
+      title: playlist.name,
+      subtitle: 'Daphile Playlist',
+      url: playlist.url,
+      playlist,
+    });
+  };
+
+  const handleAddTargetToPlaylist = async (playlistId: string) => {
+    if (!playlistTarget) return;
+    if (playlistTarget.kind === 'album') {
+      await ctrl.addAlbumToCustomPlaylist(playlistId, playlistTarget.album);
+    } else if (playlistTarget.kind === 'track') {
+      ctrl.addTracksToCustomPlaylist(playlistId, [ctrl.audioTrackToCustomTrack(playlistTarget.track)]);
+    } else {
+      await ctrl.addFolderItemToCustomPlaylist(playlistId, playlistTarget.folder);
+    }
+  };
+
+  const handleCreatePlaylistAndAdd = async (playlistName: string) => {
+    const created = ctrl.createCustomPlaylist(playlistName);
+    if (created) {
+      await handleAddTargetToPlaylist(created.id);
+    }
+  };
 
   return (
     <div className="h-dvh w-screen overflow-hidden flex flex-col bg-zinc-50 dark:bg-[#0D0F12] text-zinc-900 dark:text-zinc-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
@@ -303,6 +400,7 @@ export default function App() {
               onMoveQueueItem={ctrl.moveQueueItem}
               onRemoveQueueItem={ctrl.removeQueueItem}
               onClearQueue={ctrl.clearQueue}
+              onSaveQueueAsPlaylist={ctrl.saveQueueAsPlaylist}
               onUpdateAudioOptions={ctrl.updateAudioOptions}
               onNavigate={setActiveView}
               onOpenKiosk={() => setKioskOpen(true)}
@@ -327,16 +425,48 @@ export default function App() {
               artists={ctrl.artists}
               genres={ctrl.genres}
               playlists={ctrl.playlists}
+              customPlaylists={ctrl.customPlaylists}
+              mediaFavorites={ctrl.mediaFavorites}
+              queueLength={ctrl.queue.length}
               folderItems={ctrl.folderItems}
               folderStack={ctrl.folderStack}
               loading={ctrl.libraryLoading}
               searching={ctrl.librarySearching}
               getArtworkFor={ctrl.getArtworkFor}
+              isMediaFavorited={ctrl.isMediaFavorited}
+              onToggleAlbumFavorite={toggleAlbumFavorite}
+              onToggleTrackFavorite={toggleTrackFavorite}
+              onToggleFolderFavorite={toggleFolderFavorite}
+              onTogglePlaylistFavorite={togglePlaylistFavorite}
+              onRemoveMediaFavorite={ctrl.removeMediaFavorite}
+              onPlayMediaFavorite={ctrl.playMediaFavorite}
+              onRequestAddAlbumToPlaylist={(album) =>
+                setPlaylistTarget({ kind: 'album', label: `${album.title} · ${album.artist}`, album })
+              }
+              onRequestAddTrackToPlaylist={(track) =>
+                setPlaylistTarget({ kind: 'track', label: `${track.title} · ${track.artist}`, track })
+              }
+              onRequestAddFolderToPlaylist={(folder) =>
+                setPlaylistTarget({ kind: 'folder', label: folder.name, folder })
+              }
               onLoadAlbumTracks={ctrl.loadAlbumTracks}
+              onLoadLmsPlaylistTracks={ctrl.loadLmsPlaylistTracks}
               onPlayAlbum={ctrl.playAlbum}
               onPlayTrack={ctrl.playTrackItem}
               onPlayFolderItem={ctrl.playFolderItem}
               onPlayPlaylist={ctrl.playPlaylist}
+              onPlayCustomPlaylist={ctrl.playCustomPlaylist}
+              onSaveQueueAsPlaylist={ctrl.saveQueueAsPlaylist}
+              onCreateCustomPlaylist={(name) => ctrl.createCustomPlaylist(name)}
+              onImportPlaylistContent={ctrl.importPlaylistContent}
+              onRenameCustomPlaylist={ctrl.renameCustomPlaylist}
+              onDeleteCustomPlaylist={ctrl.deleteCustomPlaylist}
+              onMoveTrackInCustomPlaylist={ctrl.moveTrackInCustomPlaylist}
+              onRemoveTrackFromCustomPlaylist={ctrl.removeTrackFromCustomPlaylist}
+              onAppendQueueToCustomPlaylist={ctrl.appendCurrentQueueToCustomPlaylist}
+              onCloneLmsPlaylist={ctrl.importLmsPlaylistToCustom}
+              onDeleteLmsPlaylist={ctrl.deleteLmsServerPlaylist}
+              onRenameLmsPlaylist={ctrl.renameLmsServerPlaylist}
               onOpenFolder={ctrl.openFolder}
               onSearchLibrary={ctrl.searchLibrary}
               onLoadMoreTracks={ctrl.loadMoreTracks}
@@ -348,6 +478,11 @@ export default function App() {
               folderItems={ctrl.folderItems}
               folderStack={ctrl.folderStack}
               loading={ctrl.libraryLoading}
+              isFolderFavorited={(folderId) => ctrl.isMediaFavorited('folder', folderId)}
+              onToggleFavoriteFolderItem={toggleFolderFavorite}
+              onAddFolderItemToPlaylist={(folder) =>
+                setPlaylistTarget({ kind: 'folder', label: folder.name, folder })
+              }
               onOpenFolder={ctrl.openFolder}
               onPlayFolderItem={ctrl.playFolderItem}
               onRefresh={ctrl.refreshFolders}
@@ -370,6 +505,18 @@ export default function App() {
               favorites={ctrl.favorites}
               onPlayStream={ctrl.playStreamUrl}
               onSaveStream={ctrl.addCustomFavorite}
+              onDeleteStream={ctrl.deleteCustomFavorite}
+              onUpdateStream={ctrl.updateCustomFavorite}
+              onToggleFavorite={ctrl.toggleRadioFavorite}
+            />
+          )}
+
+          {activeView === 'tunein' && (
+            <TuneInView
+              favorites={ctrl.favorites}
+              onPlayStream={ctrl.playStreamUrl}
+              onSaveStream={ctrl.addCustomFavorite}
+              onDeleteStream={ctrl.deleteCustomFavorite}
             />
           )}
 
@@ -450,6 +597,15 @@ export default function App() {
         onClose={() => setPowerModalOpen(false)}
         activeProfile={ctrl.activeProfile}
         onTriggerPower={ctrl.triggerServerPower}
+      />
+
+      <AddToPlaylistModal
+        open={playlistTarget !== null}
+        targetLabel={playlistTarget?.label || ''}
+        playlists={ctrl.customPlaylists}
+        onClose={() => setPlaylistTarget(null)}
+        onSelectPlaylist={handleAddTargetToPlaylist}
+        onCreateAndAdd={handleCreatePlaylistAndAdd}
       />
 
       <KioskDisplayOverlay

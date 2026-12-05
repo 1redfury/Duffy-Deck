@@ -3,6 +3,7 @@ import type {
   ArtistItem,
   AudioTrack,
   ConnectionTestResult,
+  CustomPlaylistTrack,
   DaphileHostProfile,
   DaphilePlayer,
   FavoriteStream,
@@ -26,6 +27,7 @@ import {
   isRemoteCloudOrigin,
   normalizeDaphileUrl,
 } from '../utils/lanBridge';
+import { formatSampleRate } from '../utils/formatters';
 
 function parseNum(val: unknown, fallback = 0): number {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -545,38 +547,70 @@ export function resolveArtworkUrl(
   return `/api/daphile/artwork?${params.toString()}`;
 }
 
-export function mapLmsTrack(raw: Record<string, unknown>): AudioTrack {
-  const samplerate = parseNum(raw.samplerate, 44100);
-  const samplesize = parseNum(raw.samplesize, 16);
-  const urlStr = raw.url ? String(raw.url) : '';
-  const urlLower = urlStr.toLowerCase();
-  const rawTypeUpper = String(raw.type ?? 'FLAC').trim().toUpperCase();
+const GENERIC_FOLDER_SEGMENTS = new Set([
+  'music',
+  'audio',
+  'lossless',
+  'hires',
+  'hi-res',
+  'flac',
+  'dsd',
+  'sacd',
+  'mp3',
+  'alac',
+  'wav',
+  'albums',
+  'library',
+  'downloads',
+  'mnt',
+  'media',
+  'storage',
+  'usb',
+  'nas',
+  'share',
+  'public',
+  'var',
+  'home',
+]);
 
-  const bitrateRaw = String(raw.bitrate ?? '');
-  const bitrate = bitrateRaw.includes('bps') ? bitrateRaw : bitrateRaw ? `${bitrateRaw} kbps` : 'Lossless';
+function inferFormatFromUrl(urlStr?: string, nameStr?: string): string | undefined {
+  const combined = `${urlStr || ''} ${nameStr || ''}`.toLowerCase();
+  if (/\.flac(\b|\?|$)/.test(combined)) return 'FLAC';
+  if (/\.dsf(\b|\?|$)/.test(combined)) return 'DSF';
+  if (/\.dff(\b|\?|$)/.test(combined)) return 'DFF';
+  if (/\.alac(\b|\?|$)/.test(combined)) return 'ALAC';
+  if (/\.wav(\b|\?|$)/.test(combined)) return 'WAV';
+  if (/\.aiff?(\b|\?|$)/.test(combined)) return 'AIFF';
+  if (/\.mp3(\b|\?|$)/.test(combined)) return 'MP3';
+  if (/\.aacp?(\b|\?|$)/.test(combined)) return 'AAC';
+  if (/\.m4a(\b|\?|$)/.test(combined)) return 'M4A';
+  if (/\.opus(\b|\?|$)/.test(combined)) return 'OPUS';
+  if (/\.ogg(\b|\?|$)/.test(combined)) return 'OGG';
+  if (/\.wv(\b|\?|$)/.test(combined)) return 'WV';
+  if (/\.ape(\b|\?|$)/.test(combined)) return 'APE';
+  return undefined;
+}
 
-  const parsedYear = parseNum(raw.year, 0);
-  const yearStr = parsedYear > 0 ? String(parsedYear) : undefined;
+export function normalizeLmsFormat(
+  rawType?: unknown,
+  urlLower = '',
+  remoteTitle = '',
+  rawAlbum = '',
+  bitrate = ''
+): string {
+  const rawUpper = String(rawType ?? '').trim().toUpperCase();
+  if (rawUpper === 'FLC' || rawUpper === 'FLAC') return 'FLAC';
+  if (rawUpper === 'ALC' || rawUpper === 'ALAC') return 'ALAC';
+  if (rawUpper === 'AIF' || rawUpper === 'AIFF') return 'AIFF';
 
-  const remoteTitle =
-    typeof raw.remote_title === 'string' && raw.remote_title.trim()
-      ? raw.remote_title.trim()
-      : '';
-  const rawAlbum = typeof raw.album === 'string' && raw.album.trim() ? raw.album.trim() : '';
-  const albumLabel =
-    rawAlbum ||
-    remoteTitle ||
-    (urlLower.includes('radioparadise.com') ? 'Radio Paradise' : 'Single / Stream');
-
-  let formatLabel = rawTypeUpper || 'FLAC';
   const isOggFlacCode =
-    rawTypeUpper === 'OGF' ||
-    rawTypeUpper.startsWith('OGF ') ||
-    rawTypeUpper.includes('OGF/') ||
-    rawTypeUpper.includes('OGF-');
+    rawUpper === 'OGF' ||
+    rawUpper.startsWith('OGF ') ||
+    rawUpper.includes('OGF/') ||
+    rawUpper.includes('OGF-');
   const isOggFlacStream =
     isOggFlacCode ||
-    (rawTypeUpper.includes('OGG') &&
+    (rawUpper.includes('OGG') &&
       (urlLower.includes('flacm') ||
         urlLower.includes('/flac') ||
         urlLower.includes('-flac') ||
@@ -586,9 +620,352 @@ export function mapLmsTrack(raw: Record<string, unknown>): AudioTrack {
         (urlLower.includes('radioparadise.com') && bitrate.toLowerCase().includes('lossless'))));
 
   if (isOggFlacStream) {
-    formatLabel =
-      rawTypeUpper.includes('RADIO') || urlLower.startsWith('http') ? 'FLAC RADIO' : 'FLAC';
+    return rawUpper.includes('RADIO') || urlLower.startsWith('http') ? 'FLAC RADIO' : 'FLAC';
   }
+
+  if (rawUpper && rawUpper !== 'UNKNOWN' && rawUpper !== 'AUDIO' && rawUpper !== 'STREAM') {
+    return rawUpper;
+  }
+
+  return inferFormatFromUrl(urlLower) || rawUpper || 'FLAC';
+}
+
+function parsePositiveBitrate(rawBitrate: unknown): string | undefined {
+  const s = String(rawBitrate ?? '').trim();
+  if (!s) return undefined;
+  if (/^0+(?:[.,]0+)?\s*(?:k?bps)?(?:\s+(?:vbr|cbr|abr))?$/i.test(s)) {
+    return undefined;
+  }
+  const m = /^([\d.,]+)\s*(kbps|bps)?(?:\s+(VBR|CBR|ABR))?$/i.exec(s);
+  if (m) {
+    const num = Number(m[1].replace(/,/g, ''));
+    if (!Number.isFinite(num) || num <= 0) {
+      return undefined;
+    }
+    const unit = (m[2] || 'kbps').toLowerCase();
+    const modeSuffix = m[3] ? ` ${m[3].toUpperCase()}` : '';
+    return `${Math.round(num).toLocaleString('en-US')} ${unit}${modeSuffix}`;
+  }
+  return s.includes('bps') ? s : `${s} kbps`;
+}
+
+const UNCOMPRESSED_PCM_FORMATS = new Set(['WAV', 'AIFF', 'PCM', 'LPCM']);
+const COMPRESSED_LOSSLESS_FORMATS = new Set(['FLAC', 'FLAC RADIO', 'ALAC', 'APE', 'WV']);
+
+function resolveBitrateDisplay(
+  rawBitrate: unknown,
+  meta: {
+    filesize: number;
+    duration: number;
+    formatLabel: string;
+    samplerate: number;
+    samplesize: number;
+    channels: number;
+  }
+): string {
+  const parsed = parsePositiveBitrate(rawBitrate);
+  if (parsed) return parsed;
+
+  if (meta.filesize > 0 && meta.duration > 0) {
+    const kbps = Math.round((meta.filesize * 8) / (meta.duration * 1000));
+    if (Number.isFinite(kbps) && kbps > 0) {
+      return `${kbps.toLocaleString('en-US')} kbps`;
+    }
+  }
+
+  const fmtUpper = meta.formatLabel.toUpperCase();
+  const isDsd =
+    fmtUpper === 'DSF' ||
+    fmtUpper === 'DFF' ||
+    meta.samplesize === 1 ||
+    meta.samplerate >= 2822400;
+
+  if ((isDsd || UNCOMPRESSED_PCM_FORMATS.has(fmtUpper)) && meta.samplerate > 0) {
+    const bits = isDsd ? 1 : meta.samplesize > 0 ? meta.samplesize : 16;
+    const ch = meta.channels > 0 ? meta.channels : 2;
+    const kbps = Math.round((meta.samplerate * bits * ch) / 1000);
+    if (Number.isFinite(kbps) && kbps > 0) {
+      return `${kbps.toLocaleString('en-US')} kbps`;
+    }
+  }
+
+  if (COMPRESSED_LOSSLESS_FORMATS.has(fmtUpper)) {
+    return 'Lossless VBR';
+  }
+
+  return '';
+}
+
+const SHARE_MOUNT_PREFIX_SEGMENTS = new Set([
+  'srv',
+  'daphile',
+  'mediaserver',
+  'mnt',
+  'media',
+  'storage',
+  'share',
+  'shares',
+  'cifs',
+  'smb',
+  'nfs',
+  'nas',
+  'usb',
+  'disk',
+  'disks',
+  'volume',
+  'volumes',
+  'home',
+  'var',
+  'library',
+  'music',
+  'audio',
+  'local',
+  'data',
+]);
+
+export function extractNetworkShareName(urlStr?: string, isDirectory = false): string | undefined {
+  if (!urlStr) return undefined;
+  const trimmed = urlStr.trim();
+  const lower = trimmed.toLowerCase();
+  const isFileLike =
+    lower.startsWith('file://') ||
+    lower.startsWith('/') ||
+    lower.includes('/mnt/') ||
+    lower.includes('/media/') ||
+    lower.includes('/srv/daphile/') ||
+    lower.includes('/storage/');
+  if (!isFileLike) return undefined;
+
+  let pathPart = lower.startsWith('file://') ? trimmed.replace(/^file:\/\//i, '') : trimmed;
+  try {
+    pathPart = decodeURIComponent(pathPart);
+  } catch {
+    // keep raw path if malformed URI
+  }
+
+  const allSegments = pathPart.split(/[\\/]+/).filter(Boolean);
+  const dirSegments = isDirectory ? allSegments : allSegments.slice(0, -1);
+  if (dirSegments.length === 0) return undefined;
+
+  for (const seg of dirSegments) {
+    const clean = seg.trim();
+    const cleanLower = clean.toLowerCase();
+    if (!clean) continue;
+    if (SHARE_MOUNT_PREFIX_SEGMENTS.has(cleanLower)) continue;
+    if (/^(?:cifs|smb|nfs|usb)[_-].+$/i.test(clean)) continue;
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(clean)) continue;
+    if (/^(?:sd[a-z]\d*|nvme\d+n\d+(?:p\d+)?|uuid-[a-f0-9-]+)$/i.test(clean)) continue;
+    return clean.replace(/[_]+/g, ' ');
+  }
+
+  return dirSegments[0]?.replace(/[_]+/g, ' ') || undefined;
+}
+
+export function resolveMediaSourceLabel(meta: {
+  url?: string;
+  artworkUrl?: string;
+  album?: string;
+  title?: string;
+}): string {
+  const u = (meta.url || '').trim().toLowerCase();
+  const art = (meta.artworkUrl || '').trim().toLowerCase();
+  const alb = (meta.album || '').trim().toLowerCase();
+  const combined = `${u} ${art}`;
+
+  if (combined.includes('tidal.com') || combined.includes('tidal://') || combined.includes('tidalhifi') || u.includes('tidal')) {
+    return 'TIDAL';
+  }
+  if (combined.includes('qobuz.com') || combined.includes('qobuz://') || u.includes('qobuz')) {
+    return 'Qobuz';
+  }
+  if (combined.includes('youtube.com') || combined.includes('youtu.be') || combined.includes('ytimg.com') || combined.includes('youtube://') || u.includes('youtube')) {
+    return 'YouTube';
+  }
+  if (combined.includes('spotify') || combined.includes('spotty') || combined.includes('scdn.co')) {
+    return 'Spotify';
+  }
+  if (combined.includes('soundcloud')) {
+    return 'SoundCloud';
+  }
+  if (combined.includes('deezer')) {
+    return 'Deezer';
+  }
+  if (combined.includes('radioparadise.com')) {
+    return 'Radio Paradise';
+  }
+  if (combined.includes('radiorecord') || combined.includes('hostingradio.ru')) {
+    return 'Radio Record';
+  }
+  if (combined.includes('revma.com') || combined.includes('radiofg') || alb.includes('radio fg')) {
+    return 'Radio FG';
+  }
+  if (combined.includes('tunein') || combined.includes('radiotime.com')) {
+    return 'TuneIn Radio';
+  }
+
+  if (u.startsWith('http://') || u.startsWith('https://')) {
+    try {
+      const host = new URL(u).hostname.replace(/^www\./i, '');
+      return host ? `Stream · ${host}` : 'Web Stream';
+    } catch {
+      return 'Web Stream';
+    }
+  }
+
+  const share = extractNetworkShareName(meta.url, false);
+  if (share) {
+    return `Local · ${share}`;
+  }
+
+  if (u.startsWith('file://') || u.startsWith('/')) {
+    return 'Local / Music Folders';
+  }
+
+  return 'Local / Music Folders';
+}
+
+function parseFolderAlbumAndYear(urlStr: string): { album?: string; year?: string } {
+  if (!urlStr) return {};
+  const lower = urlStr.toLowerCase();
+  const isLocalPath =
+    lower.startsWith('file://') ||
+    lower.startsWith('/') ||
+    lower.includes('/mnt/') ||
+    lower.includes('/media/') ||
+    lower.includes('/storage/');
+  if (!isLocalPath) return {};
+
+  let pathPart = urlStr;
+  if (lower.startsWith('file://')) {
+    pathPart = urlStr.replace(/^file:\/\//i, '');
+  }
+  try {
+    pathPart = decodeURIComponent(pathPart);
+  } catch {
+    // keep raw path if malformed URI
+  }
+
+  const segments = pathPart.split(/[\\/]+/).filter(Boolean);
+  if (segments.length < 2) return {};
+
+  // Drop file name, pick parent directory (step past "CD1" / "Disc 1" subfolders)
+  let folderIdx = segments.length - 2;
+  if (folderIdx > 0 && /^(cd|disc|disk)\s*\d+$/i.test(segments[folderIdx].trim())) {
+    folderIdx -= 1;
+  }
+
+  const folder = segments[folderIdx]?.trim();
+  if (!folder || GENERIC_FOLDER_SEGMENTS.has(folder.toLowerCase())) {
+    return {};
+  }
+
+  const yearMatch = /\b(19\d\d|20\d\d)\b/.exec(folder);
+  const year = yearMatch ? yearMatch[1] : undefined;
+
+  let album = folder
+    .replace(/\s*[\[(](?:19\d\d|20\d\d)[\])]\s*/g, ' ')
+    .replace(/^(?:19\d\d|20\d\d)\s*[-–.]\s*/, '')
+    .replace(/\s*[-–]\s*(?:19\d\d|20\d\d)\s*$/, '')
+    .replace(/\s*[\[(](?:flac|dsd\d*|sacd|24[-/]\d+|16[-/]\d+|hi-res|web|cd|vinyl|lossless)[\])]\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!album || GENERIC_FOLDER_SEGMENTS.has(album.toLowerCase())) {
+    album = '';
+  }
+
+  return { album: album || undefined, year };
+}
+
+export function formatAlbumSpecSummary(
+  rawFormat: string,
+  samplesize: number,
+  samplerate: number
+): string {
+  const fmt = normalizeLmsFormat(rawFormat);
+  const cleanFmt = fmt === 'FLAC RADIO' ? 'FLAC' : fmt;
+  const isDsd =
+    cleanFmt === 'DSF' ||
+    cleanFmt === 'DFF' ||
+    samplesize === 1 ||
+    samplerate >= 2822400;
+
+  if (isDsd) {
+    const mult = samplerate > 0 ? Math.round(samplerate / 44100) : 64;
+    const dsdTier = mult >= 256 ? 'DSD256' : mult >= 128 ? 'DSD128' : 'DSD64';
+    const ext = cleanFmt === 'DFF' ? 'DFF' : 'DSF';
+    return `${dsdTier} · 1-bit ${ext}`;
+  }
+
+  if (samplesize > 1 && samplerate > 0) {
+    return `${cleanFmt} · ${samplesize}-bit / ${formatSampleRate(samplerate)}`;
+  }
+
+  if (samplerate > 0) {
+    return `${cleanFmt} · ${formatSampleRate(samplerate)}`;
+  }
+
+  return cleanFmt || 'FLAC';
+}
+
+export function mapLmsTrack(raw: Record<string, unknown>): AudioTrack {
+  const samplerate = parseNum(raw.samplerate, 44100);
+  const samplesize = parseNum(raw.samplesize, 16);
+  const channels = parseNum(raw.channels, 2) || 2;
+  const duration = parseNum(raw.duration, 0);
+  const filesize = parseNum(raw.filesize, 0);
+  const urlStr = raw.url ? String(raw.url) : '';
+  const urlLower = urlStr.toLowerCase();
+
+  const rawBitrateText = String(raw.bitrate ?? '').trim();
+  const remoteTitle =
+    typeof raw.remote_title === 'string' && raw.remote_title.trim()
+      ? raw.remote_title.trim()
+      : '';
+  const rawAlbum = typeof raw.album === 'string' && raw.album.trim() ? raw.album.trim() : '';
+  const folderMeta = !rawAlbum || !raw.year ? parseFolderAlbumAndYear(urlStr) : {};
+
+  const albumLabel =
+    rawAlbum ||
+    folderMeta.album ||
+    remoteTitle ||
+    (urlLower.includes('radioparadise.com') ? 'Radio Paradise' : 'Single / Stream');
+
+  const formatLabel = normalizeLmsFormat(raw.type, urlLower, remoteTitle, rawAlbum, rawBitrateText);
+  const bitrate = resolveBitrateDisplay(raw.bitrate, {
+    filesize,
+    duration,
+    formatLabel,
+    samplerate,
+    samplesize,
+    channels,
+  });
+
+  const rawYear = parseNum(raw.year, 0);
+  let resolvedYearStr = rawYear > 0 ? String(rawYear) : folderMeta.year;
+  if (!resolvedYearStr && rawAlbum) {
+    const yearMatch = /\b(19\d\d|20\d\d)\b/.exec(rawAlbum);
+    if (yearMatch) resolvedYearStr = yearMatch[1];
+  }
+  if (!resolvedYearStr && urlLower) {
+    const yearMatch = /\b(19\d\d|20\d\d)\b/.exec(urlLower);
+    if (yearMatch) resolvedYearStr = yearMatch[1];
+  }
+
+  const dynamicRange =
+    raw.dynamic_range !== undefined
+      ? parseNum(raw.dynamic_range)
+      : raw.dr !== undefined
+      ? parseNum(raw.dr)
+      : undefined;
+
+  const rawRg =
+    raw.replay_gain !== undefined
+      ? parseNum(raw.replay_gain, Number.NaN)
+      : raw.replay_gain_db !== undefined
+      ? parseNum(raw.replay_gain_db, Number.NaN)
+      : Number.NaN;
+  const replayGainDb = Number.isFinite(rawRg) ? Math.round(rawRg * 100) / 100 : undefined;
 
   const rawArtworkUrl = typeof raw.artwork_url === 'string' ? raw.artwork_url.trim() : '';
   const realArtworkUrl =
@@ -599,6 +976,13 @@ export function mapLmsTrack(raw: Record<string, unknown>): AudioTrack {
   const coverArtFlag = raw.coverart !== undefined ? parseNum(raw.coverart, 0) === 1 : undefined;
   const hasCoverArt = Boolean(realArtworkUrl || coverId || coverArtFlag === true);
 
+  const sourceLabel = resolveMediaSourceLabel({
+    url: urlStr,
+    artworkUrl: realArtworkUrl,
+    album: albumLabel,
+    title: String(raw.title ?? ''),
+  });
+
   return {
     id: String(raw.id ?? raw.track_id ?? `${raw.title}-${raw['playlist index'] ?? Math.random()}`),
     title: String(raw.title ?? 'Untitled Track'),
@@ -607,22 +991,49 @@ export function mapLmsTrack(raw: Record<string, unknown>): AudioTrack {
     albumId: raw.album_id ? String(raw.album_id) : undefined,
     artistId: raw.artist_id ? String(raw.artist_id) : undefined,
     genre: raw.genre ? String(raw.genre) : undefined,
-    year: yearStr,
+    year: resolvedYearStr,
     tracknum: raw.tracknum ? parseNum(raw.tracknum) : undefined,
-    duration: parseNum(raw.duration, 0),
+    duration,
     bitrate,
     samplerate,
     samplesize,
     format: formatLabel,
-    channels: 2,
-    replayGainDb: raw.replay_gain !== undefined ? parseNum(raw.replay_gain) : undefined,
+    channels,
+    replayGainDb,
+    dynamicRange,
     coverId,
     artworkUrl: realArtworkUrl,
     hasCoverArt,
     url: urlStr || undefined,
+    sourceLabel,
     isHiRes:
       samplerate > 48000 || samplesize > 16 || formatLabel === 'DSF' || formatLabel === 'DFF',
   };
+}
+
+export function getPlaybackSourceLabel(track?: AudioTrack | null): string {
+  if (!track) return 'Music Folders';
+  const u = (track.url || '').toLowerCase();
+  const albumLower = (track.album || '').toLowerCase();
+  if (!u) {
+    return 'Music Folders';
+  }
+  if (u.includes('tidal.com') || u.includes('tidal')) return 'TIDAL HiFi';
+  if (u.includes('qobuz.com') || u.includes('qobuz')) return 'Qobuz Studio';
+  if (u.includes('radioparadise.com')) return 'Radio Paradise';
+  if (u.includes('radiorecord') || u.includes('hostingradio.ru')) return 'Radio Record';
+  if (u.includes('revma.com') || u.includes('radiofg') || albumLower.includes('radio fg')) return 'Radio FG';
+  if (u.includes('spotify') || u.includes('spotty')) return 'Spotify Connect';
+  if (u.includes('youtube')) return 'YouTube Music';
+  if (u.includes('soundcloud')) return 'SoundCloud';
+  if (u.includes('tunein')) return 'TuneIn Radio';
+  if (u.startsWith('file://') || u.startsWith('/mnt/') || u.startsWith('/media/') || u.includes('/storage/') || u.includes('/music/')) {
+    return 'Music Folders';
+  }
+  if (u.startsWith('http://') || u.startsWith('https://')) {
+    return 'Internet Radio';
+  }
+  return 'Music Folders';
 }
 
 export async function fetchServerOverview(profile: DaphileHostProfile): Promise<{
@@ -677,6 +1088,47 @@ export async function fetchServerOverview(profile: DaphileHostProfile): Promise<
   return { summary, players };
 }
 
+const songInfoTechCache = new Map<string, Record<string, unknown>>();
+
+function mergeMissingTrackFields(
+  base: Record<string, unknown>,
+  extra: Record<string, unknown>
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base };
+  const isZeroOrEmpty = (val: unknown): boolean => {
+    if (val === undefined || val === null) return true;
+    const s = String(val).trim();
+    if (!s) return true;
+    return /^0+(?:[.,]0+)?(?:\s*k?bps)?$/i.test(s);
+  };
+
+  for (const key of [
+    'bitrate',
+    'filesize',
+    'samplerate',
+    'samplesize',
+    'duration',
+    'type',
+    'channels',
+    'artwork_url',
+    'coverid',
+    'album',
+    'artist',
+    'title',
+    'remote_title',
+    'genre',
+    'year',
+    'replay_gain',
+    'dynamic_range',
+    'dr',
+  ]) {
+    if (isZeroOrEmpty(merged[key]) && !isZeroOrEmpty(extra[key])) {
+      merged[key] = extra[key];
+    }
+  }
+  return merged;
+}
+
 export async function fetchPlayerStatus(
   profile: DaphileHostProfile,
   playerId: string
@@ -684,17 +1136,66 @@ export async function fetchPlayerStatus(
   playerPatch: Partial<DaphilePlayer>;
   queue: AudioTrack[];
 }> {
-  // tags: a=artist, d=duration, c=coverid, l=album, K=artwork_url, j=coverart, y=year, t=tracknum, e=album_id, u=url, r=bitrate, T=samplerate, I=samplesize, o=type, g=genre, N=remote_title
+  // tags: a=artist, d=duration, c=coverid, l=album, K=artwork_url, j=coverart, y=year, t=tracknum, e=album_id, u=url, r=bitrate, R=replay_gain, T=samplerate, I=samplesize, o=type, g=genre, N=remote_title, f=filesize
   const res = await rpcCall<Record<string, unknown>>(profile, playerId, [
     'status',
     0,
     500,
-    'tags:adclKjyteuRoTIgN',
+    'tags:adclKjyteuRrToIgNf',
   ]);
 
   const rawQueue = Array.isArray(res.playlist_loop)
-    ? (res.playlist_loop as Record<string, unknown>[])
+    ? (res.playlist_loop as Record<string, unknown>[]).map((item) => ({ ...item }))
     : [];
+
+  const curIndex = parseNum(res.playlist_cur_index, 0);
+  if (rawQueue[curIndex]) {
+    if (res.remoteMeta && typeof res.remoteMeta === 'object' && !Array.isArray(res.remoteMeta)) {
+      rawQueue[curIndex] = mergeMissingTrackFields(
+        rawQueue[curIndex],
+        res.remoteMeta as Record<string, unknown>
+      );
+    }
+
+    const activeRaw = rawQueue[curIndex];
+    const hasPositiveBr = Boolean(parsePositiveBitrate(activeRaw.bitrate));
+    const hasFilesize = parseNum(activeRaw.filesize, 0) > 0;
+    const trackUrl = activeRaw.url ? String(activeRaw.url).trim() : '';
+
+    if (!hasPositiveBr && !hasFilesize && trackUrl) {
+      const cacheKey = `${profile.hostUrl}|${trackUrl}`;
+      let extraMeta = songInfoTechCache.get(cacheKey);
+      if (!extraMeta) {
+        try {
+          const infoRes = await rpcCall<Record<string, unknown>>(
+            profile,
+            '',
+            ['songinfo', 0, 50, `url:${trackUrl}`, 'tags:rfdTIo'],
+            { timeoutMs: 2500 }
+          );
+          const loop = Array.isArray(infoRes.songinfo_loop)
+            ? (infoRes.songinfo_loop as Record<string, unknown>[])
+            : [];
+          const flat: Record<string, unknown> = {};
+          for (const entry of loop) {
+            if (entry && typeof entry === 'object') {
+              Object.assign(flat, entry);
+            }
+          }
+          extraMeta = flat;
+        } catch {
+          extraMeta = {};
+        }
+        if (songInfoTechCache.size > 300) {
+          songInfoTechCache.clear();
+        }
+        songInfoTechCache.set(cacheKey, extraMeta);
+      }
+      if (extraMeta && Object.keys(extraMeta).length > 0) {
+        rawQueue[curIndex] = mergeMissingTrackFields(activeRaw, extraMeta);
+      }
+    }
+  }
 
   const queue = rawQueue.map(mapLmsTrack);
   const rawVol = parseNum(res['mixer volume'], 100);
@@ -716,8 +1217,8 @@ export async function fetchPlayerStatus(
       repeat: parseNum(res['playlist repeat'], 0) as RepeatMode,
       shuffle: parseNum(res['playlist shuffle'], 0) as ShuffleMode,
       time: parseNum(res.time, 0),
-      duration: parseNum(res.duration, queue[parseNum(res.playlist_cur_index, 0)]?.duration ?? 0),
-      playlistCurIndex: parseNum(res.playlist_cur_index, 0),
+      duration: parseNum(res.duration, queue[curIndex]?.duration ?? 0),
+      playlistCurIndex: curIndex,
       playlistTracks: parseNum(res.playlist_tracks, queue.length),
       syncMaster: res.sync_master ? String(res.sync_master) : undefined,
       syncSlaves: syncSlavesRaw,
@@ -766,7 +1267,7 @@ export async function fetchLibraryAlbums(
   opts: string | { search?: string; artistId?: string; genreId?: string; maxItems?: number } = ''
 ): Promise<AlbumItem[]> {
   const options = typeof opts === 'string' ? { search: opts } : opts;
-  const extra: (string | number)[] = ['tags:aljyesS'];
+  const extra: (string | number)[] = ['tags:aljyesSTor'];
   if (options.search?.trim()) extra.push(`search:${options.search.trim()}`);
   if (options.artistId) extra.push(`artist_id:${options.artistId}`);
   if (options.genreId) extra.push(`genre_id:${options.genreId}`);
@@ -781,20 +1282,125 @@ export async function fetchLibraryAlbums(
     const realArtwork = rawArtwork && !isPlaceholderLmsArtwork(rawArtwork) ? rawArtwork : undefined;
     const rawCid = a.artwork_track_id ? String(a.artwork_track_id).trim() : '';
     const validCid = rawCid && rawCid !== '0' && !rawCid.startsWith('-') ? rawCid : undefined;
+    const rawUrl = a.url ? String(a.url).trim() : '';
+
+    const hasExplicitRate = a.samplerate !== undefined && parseNum(a.samplerate, 0) > 0;
+    const hasExplicitType = typeof a.type === 'string' && a.type.trim().length > 0;
+    const samplerate = parseNum(a.samplerate, 44100);
+    const samplesize = parseNum(a.samplesize, 16);
+    const typeStr = hasExplicitType ? normalizeLmsFormat(a.type) : 'FLAC';
+    const isDsd = typeStr === 'DSF' || typeStr === 'DFF' || samplesize === 1 || samplerate >= 2822400;
+    const isHiRes = samplerate > 48000 || samplesize > 16 || isDsd;
+    const formatSummary =
+      hasExplicitRate || hasExplicitType
+        ? formatAlbumSpecSummary(typeStr, samplesize, samplerate)
+        : 'Lossless / Library';
+
+    const sourceLabel =
+      rawUrl || (realArtwork && /^https?:\/\//i.test(realArtwork))
+        ? resolveMediaSourceLabel({ url: rawUrl, artworkUrl: realArtwork, album: String(a.album ?? '') })
+        : undefined;
+
     return {
       id: String(a.id ?? ''),
       title: String(a.album ?? 'Unknown Album'),
       artist: String(a.artist ?? 'Various Artists'),
-      year: a.year ? String(a.year) : '—',
+      year: a.year && Number(a.year) > 0 ? String(a.year) : '—',
       genre: String(a.genre ?? 'Library'),
       trackCount: parseNum(a.count, 0),
-      formatSummary: 'Lossless Library',
-      samplerate: 44100,
-      samplesize: 16,
+      formatSummary,
+      samplerate,
+      samplesize,
       coverId: validCid,
       artworkUrl: realArtwork,
       hasCoverArt: Boolean(realArtwork || validCid),
-      isHiRes: false,
+      sourceLabel,
+      isHiRes,
+    };
+  });
+}
+
+function trackResolutionRank(t: Pick<AudioTrack, 'samplerate' | 'samplesize' | 'format'>): number {
+  const fmt = t.format.toUpperCase();
+  const isDsd = fmt === 'DSF' || fmt === 'DFF' || t.samplesize === 1 || t.samplerate >= 2822400;
+  if (isDsd) return 10_000_000 + (t.samplerate || 2822400);
+  if (fmt === 'MP3' || fmt === 'AAC' || fmt === 'OGG' || fmt === 'OPUS') {
+    return t.samplerate || 44100;
+  }
+  return (t.samplesize || 16) * (t.samplerate || 44100);
+}
+
+export async function enrichAlbumsWithTrackSpecs(
+  profile: DaphileHostProfile,
+  albums: AlbumItem[],
+  knownTracks: AudioTrack[]
+): Promise<AlbumItem[]> {
+  if (albums.length === 0) return albums;
+
+  const bestByAlbum = new Map<string, AudioTrack>();
+  for (const t of knownTracks) {
+    if (!t.albumId) continue;
+    const prev = bestByAlbum.get(t.albumId);
+    if (!prev || trackResolutionRank(t) > trackResolutionRank(prev)) {
+      bestByAlbum.set(t.albumId, t);
+    }
+  }
+
+  // Probe visible albums still lacking track-level specs, bitrate, or source URL origin
+  const missingIds = albums
+    .filter(
+      (a) =>
+        !bestByAlbum.has(a.id) &&
+        (a.formatSummary === 'Lossless / Library' || !a.sourceLabel || !a.bitrateSummary)
+    )
+    .slice(0, 64)
+    .map((a) => a.id);
+
+  if (missingIds.length > 0 && profile.mode !== 'demo') {
+    const CONCURRENCY = 6;
+    for (let i = 0; i < missingIds.length; i += CONCURRENCY) {
+      const batch = missingIds.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        batch.map(async (albumId) => {
+          try {
+            const res = await rpcCall<Record<string, unknown>>(
+              profile,
+              '',
+              ['titles', 0, 8, `album_id:${albumId}`, 'tags:dclKyuRrToIgf'],
+              { timeoutMs: 4500 }
+            );
+            const loop = Array.isArray(res.titles_loop)
+              ? (res.titles_loop as Record<string, unknown>[])
+              : [];
+            for (const raw of loop) {
+              const mapped = mapLmsTrack({ ...raw, album_id: albumId });
+              const prev = bestByAlbum.get(albumId);
+              if (!prev || trackResolutionRank(mapped) > trackResolutionRank(prev)) {
+                bestByAlbum.set(albumId, mapped);
+              }
+            }
+          } catch {
+            // Non-fatal: keep existing summary if single album probe fails
+          }
+        })
+      );
+    }
+  }
+
+  return albums.map((album) => {
+    const best = bestByAlbum.get(album.id);
+    if (!best) return album;
+    const formatSummary = formatAlbumSpecSummary(best.format, best.samplesize, best.samplerate);
+    return {
+      ...album,
+      formatSummary,
+      bitrateSummary: best.bitrate || album.bitrateSummary,
+      samplerate: best.samplerate,
+      samplesize: best.samplesize,
+      year: album.year === '—' && best.year ? best.year : album.year,
+      genre: album.genre === 'Library' && best.genre ? best.genre : album.genre,
+      sourceLabel: best.sourceLabel || album.sourceLabel,
+      isHiRes: Boolean(best.isHiRes),
     };
   });
 }
@@ -804,7 +1410,7 @@ export async function fetchAlbumTracks(profile: DaphileHostProfile, albumId: str
     profile,
     'titles',
     'titles_loop',
-    [`album_id:${albumId}`, 'tags:adclKjyteuRoTIg', 'sort:tracknum'],
+    [`album_id:${albumId}`, 'tags:adclKjyteuRrToIgf', 'sort:tracknum'],
     { pageSize: 500, maxItems: 2000 }
   );
   return items.map(mapLmsTrack);
@@ -817,7 +1423,7 @@ export async function fetchLibraryTracks(
   const options = typeof opts === 'string' ? { search: opts } : opts;
   const start = options.start ?? 0;
   const limit = options.limit ?? 500;
-  const cmd: (string | number)[] = ['titles', start, limit, 'tags:adclKjyteuRoTIg', 'sort:albumtrack'];
+  const cmd: (string | number)[] = ['titles', start, limit, 'tags:adclKjyteuRrToIgf', 'sort:albumtrack'];
   if (options.search?.trim()) {
     cmd.push(`search:${options.search.trim()}`);
   }
@@ -876,21 +1482,53 @@ export async function fetchLibraryPlaylists(
   }));
 }
 
+function buildFolderFormatBadge(raw: Record<string, unknown>, name: string, urlStr?: string): string | undefined {
+  const sr = parseNum(raw.samplerate, 0);
+  const ss = parseNum(raw.samplesize, 0);
+  const fmt = raw.type
+    ? normalizeLmsFormat(raw.type, (urlStr || '').toLowerCase())
+    : inferFormatFromUrl(urlStr, name);
+
+  if (!fmt && !sr && !ss) return undefined;
+  if (fmt && (sr > 0 || ss > 0)) {
+    return formatAlbumSpecSummary(fmt, ss || 16, sr || 44100);
+  }
+  return fmt;
+}
+
 export async function fetchMusicFolders(profile: DaphileHostProfile, folderId?: string): Promise<FolderItem[]> {
-  const extra: (string | number)[] = ['tags:u'];
-  if (folderId && folderId !== 'root') {
+  const extra: (string | number)[] = ['tags:uToIrf'];
+  const isRoot = !folderId || folderId === 'root';
+  if (!isRoot) {
     extra.push(`folder_id:${folderId}`);
   }
   const { items } = await fetchPaginatedLoop(profile, 'musicfolder', 'folder_loop', extra, {
     pageSize: 500,
     maxItems: 10000,
   });
-  return items.map((f) => ({
-    id: String(f.id ?? ''),
-    name: String(f.filename ?? 'Item'),
-    type: f.type === 'folder' ? 'folder' : f.type === 'track' ? 'track' : f.type === 'playlist' ? 'playlist' : 'unknown',
-    url: f.url ? String(f.url) : undefined,
-  }));
+  return items.map((f) => {
+    const name = String(f.filename ?? 'Item');
+    const url = f.url ? String(f.url) : undefined;
+    const itemType: FolderItem['type'] =
+      f.type === 'folder'
+        ? 'folder'
+        : f.type === 'track'
+        ? 'track'
+        : f.type === 'playlist'
+        ? 'playlist'
+        : 'unknown';
+    const extractedShare = extractNetworkShareName(url, itemType === 'folder');
+    const shareName =
+      extractedShare || (isRoot && itemType === 'folder' ? name : undefined);
+    return {
+      id: String(f.id ?? ''),
+      name,
+      type: itemType,
+      url,
+      formatBadge: itemType === 'track' ? buildFolderFormatBadge(f, name, url) : undefined,
+      shareName,
+    };
+  });
 }
 
 function formatStreamSourceLabel(rawUrl: string): string {
@@ -1138,21 +1776,23 @@ export async function playLmsPlaylist(
   profile: DaphileHostProfile,
   playerId: string,
   playlist: PlaylistItem,
-  isPowered: boolean
+  isPowered: boolean,
+  mode: 'load' | 'add' | 'insert' = 'load'
 ): Promise<void> {
   if (!isPowered) {
     await rpcCall(profile, playerId, ['power', 1]);
   }
 
+  const playlistVerb = mode === 'load' ? 'play' : mode === 'insert' ? 'insert' : 'add';
   if (playlist.url) {
-    await rpcCall(profile, playerId, ['playlist', 'play', playlist.url, playlist.name]);
-    await ensurePlayerPoweredAndPlaying(profile, playerId, true);
+    await rpcCall(profile, playerId, ['playlist', playlistVerb, playlist.url, playlist.name]);
+    await ensurePlayerPoweredAndPlaying(profile, playerId, mode === 'load');
     return;
   }
 
   const res = await rpcCall<Record<string, unknown>>(profile, playerId, [
     'playlistcontrol',
-    'cmd:load',
+    `cmd:${mode}`,
     `playlist_id:${playlist.id}`,
   ]);
   const count = res.count !== undefined ? parseNum(res.count, 0) : 1;
@@ -1160,7 +1800,175 @@ export async function playLmsPlaylist(
     throw new Error(`Playlist "${playlist.name}" returned 0 tracks.`);
   }
 
-  await ensurePlayerPoweredAndPlaying(profile, playerId, true);
+  await ensurePlayerPoweredAndPlaying(profile, playerId, mode === 'load');
+}
+
+export async function fetchLmsPlaylistTracks(
+  profile: DaphileHostProfile,
+  playlistId: string
+): Promise<AudioTrack[]> {
+  const { items } = await fetchPaginatedLoop(
+    profile,
+    'playlists',
+    'playlisttracks_loop',
+    ['tracks', `playlist_id:${playlistId}`, 'tags:adclKjyteuRrToIgf'],
+    { pageSize: 500, maxItems: 2000 }
+  );
+  return items.map(mapLmsTrack);
+}
+
+export async function saveLmsPlaylistFromQueue(
+  profile: DaphileHostProfile,
+  playerId: string,
+  name: string
+): Promise<boolean> {
+  try {
+    await rpcCall(profile, playerId, ['playlist', 'save', name], { timeoutMs: 6000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function renameLmsPlaylist(
+  profile: DaphileHostProfile,
+  playlistId: string,
+  newName: string
+): Promise<boolean> {
+  try {
+    await rpcCall(profile, '', ['playlists', 'rename', `playlist_id:${playlistId}`, `newname:${newName}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteLmsPlaylist(
+  profile: DaphileHostProfile,
+  playlistId: string
+): Promise<boolean> {
+  try {
+    await rpcCall(profile, '', ['playlists', 'delete', `playlist_id:${playlistId}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLmsFavoriteAdd(
+  profile: DaphileHostProfile,
+  title: string,
+  url?: string
+): Promise<void> {
+  if (profile.mode === 'demo' || !url || !url.trim()) return;
+  try {
+    await rpcCall(profile, '', ['favorites', 'add', `url:${url.trim()}`, `title:${title.trim() || 'Favorite'}`]);
+  } catch {
+    // Non-fatal: local persistent favorites always remain stored
+  }
+}
+
+export async function playLmsCustomPlaylistTracks(
+  profile: DaphileHostProfile,
+  playerId: string,
+  tracks: CustomPlaylistTrack[],
+  mode: 'load' | 'add' | 'insert',
+  isPowered: boolean
+): Promise<{ queuedCount: number; unresolvedCount: number }> {
+  if (tracks.length === 0) {
+    throw new Error('This playlist has no tracks.');
+  }
+  if (!isPowered) {
+    await rpcCall(profile, playerId, ['power', 1]);
+  }
+
+  // Resolve each custom/CUE track to an LMS trackId or playable URL
+  const resolved: { track: CustomPlaylistTrack; playUrl?: string; lmsId?: string }[] = [];
+  let unresolvedCount = 0;
+
+  for (const t of tracks) {
+    if (t.url) {
+      resolved.push({ track: t, playUrl: t.url, lmsId: t.trackId });
+      continue;
+    }
+    if (t.trackId && /^\d+$/.test(t.trackId)) {
+      resolved.push({ track: t, lmsId: t.trackId });
+      continue;
+    }
+
+    // Attempt LMS library lookup for imported .cue entries
+    let matchedUrl: string | undefined;
+    let matchedId: string | undefined;
+    const queries: string[] = [];
+    if (t.title && !/^track\s+\d+$/i.test(t.title)) queries.push(t.title);
+    if (t.cueFile) {
+      queries.push(t.cueFile.replace(/\.[^.]+$/, ''));
+    }
+
+    for (const q of queries) {
+      try {
+        const res = await fetchLibraryTracks(profile, { search: q, start: 0, limit: 10 });
+        if (res.items.length > 0) {
+          const cueBase = (t.cueFile || '').toLowerCase().replace(/^.*[\\/]/, '');
+          const exactFile = cueBase
+            ? res.items.find((item) => (item.url || '').toLowerCase().includes(cueBase))
+            : undefined;
+          const exactTitle = res.items.find(
+            (item) =>
+              item.title.toLowerCase() === t.title.toLowerCase() &&
+              (!t.artist || item.artist.toLowerCase().includes(t.artist.toLowerCase()))
+          );
+          const pick = exactFile || exactTitle || res.items[0];
+          matchedUrl = pick.url;
+          if (/^\d+$/.test(pick.id)) matchedId = pick.id;
+          break;
+        }
+      } catch {
+        // continue trying next query
+      }
+    }
+
+    if (matchedUrl || matchedId) {
+      resolved.push({ track: t, playUrl: matchedUrl, lmsId: matchedId });
+    } else {
+      unresolvedCount += 1;
+    }
+  }
+
+  if (resolved.length === 0) {
+    throw new Error(
+      'None of the tracks in this .CUE playlist could be located in Daphile Library yet. Scan Music Folders or add the audio files first.'
+    );
+  }
+
+  if (mode === 'load') {
+    await rpcCall(profile, playerId, ['playlist', 'clear']);
+  }
+
+  const ordered = mode === 'insert' ? [...resolved].reverse() : resolved;
+  let queuedCount = 0;
+
+  for (let i = 0; i < ordered.length; i++) {
+    const entry = ordered[i];
+    const verb =
+      mode === 'insert'
+        ? 'insert'
+        : mode === 'load' && i === 0
+        ? 'play'
+        : 'add';
+
+    if (entry.playUrl) {
+      await rpcCall(profile, playerId, ['playlist', verb, entry.playUrl, entry.track.title]);
+      queuedCount += 1;
+    } else if (entry.lmsId && /^\d+$/.test(entry.lmsId)) {
+      const ctrlCmd = mode === 'insert' ? 'insert' : mode === 'load' && i === 0 ? 'load' : 'add';
+      await rpcCall(profile, playerId, ['playlistcontrol', `cmd:${ctrlCmd}`, `track_id:${entry.lmsId}`]);
+      queuedCount += 1;
+    }
+  }
+
+  await ensurePlayerPoweredAndPlaying(profile, playerId, mode === 'load');
+  return { queuedCount, unresolvedCount };
 }
 
 const KNOWN_PLUGIN_META: Record<string, { name: string; description: string }> = {

@@ -1,4 +1,4 @@
-export type AppView = 'deck' | 'library' | 'folders' | 'audio' | 'radio' | 'plugins' | 'system';
+export type AppView = 'deck' | 'library' | 'folders' | 'audio' | 'radio' | 'tunein' | 'plugins' | 'system';
 
 export type ServerPowerAction = 'shutdown' | 'restart' | 'suspend' | 'restart_lms';
 
@@ -70,6 +70,7 @@ export interface AudioTrack {
   artworkUrl?: string;
   hasCoverArt?: boolean;
   url?: string;
+  sourceLabel?: string;
   isHiRes?: boolean;
 }
 
@@ -81,11 +82,13 @@ export interface AlbumItem {
   genre: string;
   trackCount: number;
   formatSummary: string;
+  bitrateSummary?: string;
   samplerate: number;
   samplesize: number;
   artworkUrl?: string;
   coverId?: string;
   hasCoverArt?: boolean;
+  sourceLabel?: string;
   isHiRes: boolean;
 }
 
@@ -114,6 +117,8 @@ export interface PlaylistItem {
   id: string;
   name: string;
   url?: string;
+  trackCount?: number;
+  source?: 'lms' | 'queue' | 'manual' | 'cue' | 'm3u';
 }
 
 export interface FolderItem {
@@ -121,12 +126,14 @@ export interface FolderItem {
   name: string;
   type: 'folder' | 'track' | 'playlist' | 'unknown';
   url?: string;
+  formatBadge?: string;
+  shareName?: string;
 }
 
 declare const __APP_VERSION__: string | undefined;
 
 export const APP_VERSION =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.3.3';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.2';
 
 export interface FavoriteStream {
   id: string;
@@ -137,6 +144,66 @@ export interface FavoriteStream {
   description: string;
   iconUrl?: string;
   isBuiltIn?: boolean;
+  isFavorite?: boolean;
+}
+
+export type MediaFavoriteKind = 'album' | 'track' | 'folder' | 'playlist';
+
+export interface FavoriteMediaItem {
+  id: string;
+  kind: MediaFavoriteKind;
+  targetId: string;
+  title: string;
+  subtitle: string;
+  spec?: string;
+  year?: string;
+  genre?: string;
+  url?: string;
+  artworkUrl?: string;
+  coverId?: string;
+  hasCoverArt?: boolean;
+  album?: AlbumItem;
+  track?: AudioTrack;
+  folder?: FolderItem;
+  playlist?: PlaylistItem;
+  addedAt: number;
+}
+
+export interface CustomPlaylistTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  format?: string;
+  samplerate?: number;
+  samplesize?: number;
+  bitrate?: string;
+  year?: string;
+  genre?: string;
+  url?: string;
+  trackId?: string;
+  artworkUrl?: string;
+  coverId?: string;
+  hasCoverArt?: boolean;
+  cueFile?: string;
+  cueStartSec?: number;
+  cueEndSec?: number;
+  cueIndex?: number;
+}
+
+export interface CustomPlaylist {
+  id: string;
+  name: string;
+  source: 'queue' | 'manual' | 'cue' | 'm3u';
+  createdAt: number;
+  updatedAt: number;
+  cueAlbum?: string;
+  cuePerformer?: string;
+  cueGenre?: string;
+  cueYear?: string;
+  cueRawFileName?: string;
+  tracks: CustomPlaylistTrack[];
 }
 
 export interface EqBand {

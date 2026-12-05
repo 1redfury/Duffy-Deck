@@ -1,31 +1,61 @@
-const CACHE_STORAGE_KEY = 'philedeck_online_artwork_cache_v1';
+const CACHE_STORAGE_KEY = 'philedeck_online_metadata_cache_v2';
+const LEGACY_CACHE_STORAGE_KEY = 'philedeck_online_artwork_cache_v1';
 const MAX_CACHE_ENTRIES = 250;
 const HIT_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 const MISS_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 
-interface CachedArtworkEntry {
-  url: string | null;
+export interface OnlineTrackMetadata {
+  artworkUrl: string | null;
+  album?: string;
+  year?: string;
+  genre?: string;
+}
+
+interface CachedMetadataEntry extends OnlineTrackMetadata {
   ts: number;
 }
 
-const memoryCache = new Map<string, CachedArtworkEntry>();
-const inflightRequests = new Map<string, Promise<string | null>>();
+const memoryCache = new Map<string, CachedMetadataEntry>();
+const inflightRequests = new Map<string, Promise<OnlineTrackMetadata>>();
 let storageLoaded = false;
 
 function loadStorageCache() {
   if (storageLoaded) return;
   storageLoaded = true;
   if (typeof window === 'undefined') return;
+  const now = Date.now();
   try {
-    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Record<string, CachedArtworkEntry>;
-    const now = Date.now();
-    for (const [key, entry] of Object.entries(parsed)) {
-      if (!entry || typeof entry.ts !== 'number') continue;
-      const ttl = entry.url ? HIT_TTL_MS : MISS_TTL_MS;
-      if (now - entry.ts < ttl) {
-        memoryCache.set(key, entry);
+    const rawV2 = localStorage.getItem(CACHE_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Record<string, CachedMetadataEntry>;
+      for (const [key, entry] of Object.entries(parsed)) {
+        if (!entry || typeof entry.ts !== 'number') continue;
+        const hasHit = Boolean(entry.artworkUrl || entry.album || entry.year || entry.genre);
+        const ttl = hasHit ? HIT_TTL_MS : MISS_TTL_MS;
+        if (now - entry.ts < ttl) {
+          memoryCache.set(key, {
+            artworkUrl: entry.artworkUrl ?? null,
+            album: entry.album,
+            year: entry.year,
+            genre: entry.genre,
+            ts: entry.ts,
+          });
+        }
+      }
+      return;
+    }
+
+    const rawLegacy = localStorage.getItem(LEGACY_CACHE_STORAGE_KEY);
+    if (rawLegacy) {
+      const parsed = JSON.parse(rawLegacy) as Record<string, { url?: string | null; ts?: number }>;
+      for (const [key, entry] of Object.entries(parsed)) {
+        if (!entry || typeof entry.ts !== 'number') continue;
+        if (entry.url && now - entry.ts < HIT_TTL_MS) {
+          memoryCache.set(key, {
+            artworkUrl: entry.url,
+            ts: entry.ts,
+          });
+        }
       }
     }
   } catch {
@@ -41,7 +71,7 @@ function persistStorageCache() {
       entries.length > MAX_CACHE_ENTRIES
         ? entries.slice(entries.length - MAX_CACHE_ENTRIES)
         : entries;
-    const obj: Record<string, CachedArtworkEntry> = {};
+    const obj: Record<string, CachedMetadataEntry> = {};
     for (const [k, v] of trimmed) {
       obj[k] = v;
     }
@@ -59,6 +89,7 @@ const GENERIC_ALBUM_NAMES = new Set([
   'no album',
   'radio paradise',
   'live radio stream',
+  'direct network stream',
   '-',
   '—',
 ]);
@@ -69,6 +100,7 @@ const GENERIC_ARTIST_NAMES = new Set([
   'various',
   'va',
   'unknown',
+  'live internet stream',
   '-',
   '—',
 ]);
@@ -79,19 +111,17 @@ const GENERIC_TITLE_NAMES = new Set([
   'flac + metadata',
   'queue empty',
   'direct network stream',
+  'lossless network stream',
 ]);
 
 export function cleanMetadataTrackTitle(rawTitle?: string): string {
   if (!rawTitle) return '';
   let t = rawTitle.trim();
-  // Strip audio file extension (e.g. "01 - Take On Me.dsf" -> "01 - Take On Me")
   t = t.replace(
     /\.(dsf|dff|flac|wav|aif|aiff|alac|m4a|mp3|ogg|opus|ape|wv|aac|wma|iso)$/i,
     ''
   );
-  // Strip leading track/disc numbers like "01 - ", "01. ", "1-02 ", "(01) "
   t = t.replace(/^(?:\d{1,2}-)?\d{1,3}\s*[-._)]\s*/, '');
-  // Strip trailing technical quality tags in brackets/parens
   t = t.replace(
     /\s*[\[(](?:dsd\d+|24[-/]\d+|16[-/]\d+|flac|lossless|hi-res|mqa|sacd)[\])]\s*$/gi,
     ''
@@ -110,8 +140,8 @@ export function cleanMetadataAlbum(rawAlbum?: string): string {
   if (!rawAlbum) return '';
   const al = rawAlbum.replace(/\s+/g, ' ').trim();
   if (!al || GENERIC_ALBUM_NAMES.has(al.toLowerCase())) return '';
-  // Ignore channel labels like "Main Mix - FLAC + Metadata"
   if (/flac\s*\+\s*metadata/i.test(al)) return '';
+  if (/^https?:\/\//i.test(al)) return '';
   return al;
 }
 
@@ -133,18 +163,30 @@ export function buildOnlineArtworkKey(input?: ArtworkQueryInput | null): string 
   return `${artist.toLowerCase()}||${album.toLowerCase()}||${title.toLowerCase()}`;
 }
 
-export function getCachedOnlineArtwork(input?: ArtworkQueryInput | null): string | undefined {
+export function getCachedOnlineMetadata(
+  input?: ArtworkQueryInput | null
+): OnlineTrackMetadata | undefined {
   loadStorageCache();
   const key = buildOnlineArtworkKey(input);
   if (!key) return undefined;
   const cached = memoryCache.get(key);
   if (!cached) return undefined;
-  const ttl = cached.url ? HIT_TTL_MS : MISS_TTL_MS;
+  const hasHit = Boolean(cached.artworkUrl || cached.album || cached.year || cached.genre);
+  const ttl = hasHit ? HIT_TTL_MS : MISS_TTL_MS;
   if (Date.now() - cached.ts >= ttl) {
     memoryCache.delete(key);
     return undefined;
   }
-  return cached.url || undefined;
+  return {
+    artworkUrl: cached.artworkUrl,
+    album: cached.album,
+    year: cached.year,
+    genre: cached.genre,
+  };
+}
+
+export function getCachedOnlineArtwork(input?: ArtworkQueryInput | null): string | undefined {
+  return getCachedOnlineMetadata(input)?.artworkUrl || undefined;
 }
 
 function normalizeForMatch(value: string): string {
@@ -179,12 +221,20 @@ function upgradeItunesArtUrl(url100: string): string {
     .replace('http://', 'https://');
 }
 
+function extractYearFromDateStr(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const m = /\b(19\d\d|20\d\d)\b/.exec(raw);
+  return m ? m[1] : undefined;
+}
+
 interface ItunesResult {
   artistName?: string;
   collectionName?: string;
   trackName?: string;
   artworkUrl100?: string;
   artworkUrl60?: string;
+  releaseDate?: string;
+  primaryGenreName?: string;
 }
 
 async function searchItunes(
@@ -193,7 +243,7 @@ async function searchItunes(
   artist: string,
   album: string,
   title: string
-): Promise<string | null> {
+): Promise<OnlineTrackMetadata | null> {
   try {
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
       term
@@ -204,13 +254,10 @@ async function searchItunes(
     const results = Array.isArray(data.results) ? data.results : [];
     if (results.length === 0) return null;
 
-    let bestUrl: string | null = null;
+    let bestItem: ItunesResult | null = null;
     let bestScore = -1;
 
     for (const item of results) {
-      const art = item.artworkUrl100 || item.artworkUrl60;
-      if (!art) continue;
-
       const candArtist = item.artistName || '';
       const candAlbum = item.collectionName || '';
       const candTrack = item.trackName || '';
@@ -219,7 +266,6 @@ async function searchItunes(
       const albumScore = album ? tokenOverlapScore(album, candAlbum) : 0;
       const trackScore = title ? tokenOverlapScore(title, candTrack) : 0;
 
-      // Require minimum relevance so we don't show completely unrelated covers
       if (artist && artistScore < 0.35) continue;
       if (entity === 'album' && album && albumScore < 0.35) continue;
       if (entity === 'song' && title && trackScore < 0.35 && albumScore < 0.35) continue;
@@ -230,21 +276,45 @@ async function searchItunes(
 
       if (total > bestScore) {
         bestScore = total;
-        bestUrl = upgradeItunesArtUrl(art);
+        bestItem = item;
       }
     }
 
-    return bestUrl;
+    if (!bestItem) return null;
+    const art = bestItem.artworkUrl100 || bestItem.artworkUrl60;
+    return {
+      artworkUrl: art ? upgradeItunesArtUrl(art) : null,
+      album: bestItem.collectionName?.trim() || undefined,
+      year: extractYearFromDateStr(bestItem.releaseDate),
+      genre: bestItem.primaryGenreName?.trim() || undefined,
+    };
   } catch {
     return null;
   }
 }
 
-async function searchMusicBrainzCover(
+interface MbReleaseGroup {
+  id?: string;
+  title?: string;
+  'first-release-date'?: string;
+  tags?: Array<{ name?: string; count?: number }>;
+}
+
+function formatGenreLabel(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim();
+  if (!cleaned) return undefined;
+  return cleaned
+    .split(/[\s-]+/)
+    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1) : ''))
+    .join(' ');
+}
+
+async function searchMusicBrainzMetadata(
   artist: string,
   album: string,
   title: string
-): Promise<string | null> {
+): Promise<OnlineTrackMetadata | null> {
   try {
     const clauses: string[] = [];
     if (artist) clauses.push(`artist:"${artist.replace(/"/g, '')}"`);
@@ -265,10 +335,17 @@ async function searchMusicBrainzCover(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      'release-groups'?: Array<{ id?: string; title?: string }>;
+      'release-groups'?: MbReleaseGroup[];
     };
     const groups = Array.isArray(data['release-groups']) ? data['release-groups'] : [];
+    if (groups.length === 0) return null;
 
+    const firstGroup = groups[0];
+    const sortedTags = Array.isArray(firstGroup.tags)
+      ? [...firstGroup.tags].sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+      : [];
+
+    let artworkUrl: string | null = null;
     for (const rg of groups.slice(0, 3)) {
       if (!rg.id) continue;
       const caaUrl = `https://coverartarchive.org/release-group/${rg.id}/front-500`;
@@ -278,30 +355,43 @@ async function searchMusicBrainzCover(
           signal: AbortSignal.timeout(4000),
         });
         if (imgCheck.ok) {
-          return imgCheck.url || caaUrl;
+          artworkUrl = imgCheck.url || caaUrl;
+          break;
         }
       } catch {
         // try next candidate
       }
     }
-    return null;
+
+    return {
+      artworkUrl,
+      album: firstGroup.title?.trim() || undefined,
+      year: extractYearFromDateStr(firstGroup['first-release-date']),
+      genre: formatGenreLabel(sortedTags[0]?.name),
+    };
   } catch {
     return null;
   }
 }
 
-export async function lookupOnlineArtwork(
+export async function lookupOnlineMetadata(
   input?: ArtworkQueryInput | null
-): Promise<string | null> {
+): Promise<OnlineTrackMetadata> {
   loadStorageCache();
   const key = buildOnlineArtworkKey(input);
-  if (!key || !input) return null;
+  if (!key || !input) return { artworkUrl: null };
 
   const cached = memoryCache.get(key);
   if (cached) {
-    const ttl = cached.url ? HIT_TTL_MS : MISS_TTL_MS;
+    const hasHit = Boolean(cached.artworkUrl || cached.album || cached.year || cached.genre);
+    const ttl = hasHit ? HIT_TTL_MS : MISS_TTL_MS;
     if (Date.now() - cached.ts < ttl) {
-      return cached.url;
+      return {
+        artworkUrl: cached.artworkUrl,
+        album: cached.album,
+        year: cached.year,
+        genre: cached.genre,
+      };
     }
     memoryCache.delete(key);
   }
@@ -314,38 +404,53 @@ export async function lookupOnlineArtwork(
   const artist = cleanMetadataArtist(input.artist);
   const album = cleanMetadataAlbum(input.album);
 
-  const task = (async () => {
-    let found: string | null = null;
+  const task = (async (): Promise<OnlineTrackMetadata> => {
+    const merged: OnlineTrackMetadata = { artworkUrl: null };
+
+    const mergeResult = (res: OnlineTrackMetadata | null) => {
+      if (!res) return;
+      if (!merged.artworkUrl && res.artworkUrl) merged.artworkUrl = res.artworkUrl;
+      if (!merged.album && res.album) merged.album = res.album;
+      if (!merged.year && res.year) merged.year = res.year;
+      if (!merged.genre && res.genre) merged.genre = res.genre;
+    };
 
     // 1. Best precision: Artist + Album on iTunes
     if (artist && album) {
-      found = await searchItunes(`${artist} ${album}`, 'album', artist, album, title);
+      mergeResult(await searchItunes(`${artist} ${album}`, 'album', artist, album, title));
     }
 
-    // 2. Fallback: Artist + Track Title on iTunes (or Album/Title alone)
-    if (!found && (artist || title)) {
+    // 2. Fallback: Artist + Track Title on iTunes
+    if ((!merged.artworkUrl || !merged.year || !merged.genre || !merged.album) && (artist || title)) {
       const term = [artist, title || album].filter(Boolean).join(' ');
       if (term) {
-        found = await searchItunes(term, 'song', artist, album, title);
+        mergeResult(await searchItunes(term, 'song', artist, album, title));
       }
     }
 
     // 3. Fallback: Album-only search if artist missing/various
-    if (!found && album && !artist) {
-      found = await searchItunes(album, 'album', '', album, title);
+    if ((!merged.artworkUrl || !merged.year || !merged.genre) && album && !artist) {
+      mergeResult(await searchItunes(album, 'album', '', album, title));
     }
 
     // 4. Fallback: MusicBrainz + Cover Art Archive
-    if (!found && (artist || album)) {
-      found = await searchMusicBrainzCover(artist, album, title);
+    if ((!merged.artworkUrl || !merged.year || !merged.genre) && (artist || album || title)) {
+      mergeResult(await searchMusicBrainzMetadata(artist, album, title));
     }
 
-    memoryCache.set(key, { url: found, ts: Date.now() });
+    memoryCache.set(key, { ...merged, ts: Date.now() });
     persistStorageCache();
     inflightRequests.delete(key);
-    return found;
+    return merged;
   })();
 
   inflightRequests.set(key, task);
   return task;
+}
+
+export async function lookupOnlineArtwork(
+  input?: ArtworkQueryInput | null
+): Promise<string | null> {
+  const res = await lookupOnlineMetadata(input);
+  return res.artworkUrl;
 }

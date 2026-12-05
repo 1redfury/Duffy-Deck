@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AudioOptionsConfig, AudioTrack, DaphilePlayer } from '../types/daphile';
+import { getPlaybackSourceLabel } from '../services/daphileClient';
 import { formatSampleRate, formatTime } from '../utils/formatters';
 import { AlbumCover } from './AlbumCover';
 import { StereoAnalyzerPanel } from './StereoAnalyzerPanel';
@@ -135,10 +136,9 @@ export function KioskDisplayOverlay({
         {/* Metadata + Live Analyzer */}
         <div className="md:col-span-8 lg:col-span-7 space-y-2 sm:space-y-2.5 min-w-0">
           <div className="space-y-1">
-            <div className="text-[11px] sm:text-xs font-mono text-amber-400">
+            <div className="text-[11px] sm:text-xs font-mono text-amber-400 truncate">
+              {track ? `${getPlaybackSourceLabel(track).toUpperCase()} · ` : ''}
               {queue.length > 0 ? `TRACK ${curIdx + 1} OF ${queue.length}` : 'STANDBY'}
-              {track?.year ? ` · ${track.year}` : ''}
-              {track?.genre ? ` · ${track.genre}` : ''}
             </div>
 
             <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-white [text-wrap:balance] line-clamp-2">
@@ -152,6 +152,8 @@ export function KioskDisplayOverlay({
             {track && (
               <div className="text-xs sm:text-sm text-zinc-400 truncate">
                 {track.album}
+                {track.year ? ` · ${track.year}` : ''}
+                {track.genre ? ` · ${track.genre}` : ''}
               </div>
             )}
           </div>
@@ -161,9 +163,12 @@ export function KioskDisplayOverlay({
               <span className="text-amber-400 font-semibold">{track.format}</span>
               <span>{track.samplesize === 1 ? '1-bit DSD' : `${track.samplesize}-bit PCM`}</span>
               <span>{formatSampleRate(track.samplerate)}</span>
-              <span>{track.bitrate}</span>
-              <span>{track.channels || 2}ch Stereo</span>
+              {track.bitrate && <span>{track.bitrate}</span>}
+              <span>{track.channels || 2}ch</span>
               {track.dynamicRange && <span>DR{track.dynamicRange}</span>}
+              {track.replayGainDb !== undefined && (
+                <span>RG {track.replayGainDb > 0 ? `+${track.replayGainDb}` : track.replayGainDb} dB</span>
+              )}
             </div>
           )}
 

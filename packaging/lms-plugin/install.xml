@@ -3,7 +3,7 @@
   <name>PLUGIN_PHILEDECK</name>
   <description>PLUGIN_PHILEDECK_DESC</description>
   <module>Plugins::PhileDeck::Plugin</module>
-  <version>1.3.3</version>
+  <version>1.4.2</version>
   <creator>Duffy Deck</creator>
   <homepageURL>https://github.com/philedeck</homepageURL>
   <defaultState>enabled</defaultState>

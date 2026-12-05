@@ -231,7 +231,7 @@ function escapeXml(value) {
     .replace(/'/g, '&apos;');
 }
 
-export function buildRepoXml({ zipUrl, sha1, version = '1.3.3', rpPlugin }) {
+export function buildRepoXml({ zipUrl, sha1, version = '1.4.2', rpPlugin }) {
   const rpEntry = rpPlugin
     ? `
     <plugin name="RadioParadiseStreams" version="${escapeXml(rpPlugin.version || '1.0.2')}" minTarget="7.9" maxTarget="*">

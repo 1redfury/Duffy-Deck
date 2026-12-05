@@ -38,6 +38,14 @@
     display: none;
   }
 
+  .electron-drag {
+    -webkit-app-region: drag;
+  }
+
+  .electron-no-drag {
+    -webkit-app-region: no-drag;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,

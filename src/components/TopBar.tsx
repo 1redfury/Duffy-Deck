@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
+import { useMemo } from 'react';
 import type { AppView } from '../types/daphile';
 
 interface TopBarProps {
@@ -15,6 +16,7 @@ const NAV_ITEMS: { id: AppView; label: string }[] = [
   { id: 'folders', label: 'Music Folders' },
   { id: 'audio', label: 'Audio & DSP' },
   { id: 'radio', label: 'Radio' },
+  { id: 'tunein', label: 'TuneIn' },
   { id: 'plugins', label: 'Plugins' },
   { id: 'system', label: 'System' },
 ];
@@ -26,10 +28,21 @@ export function TopBar({
   onOpenZonesDrawer,
   isLiveConnected,
 }: TopBarProps) {
+  const isMacElectron = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Macintosh/i.test(navigator.userAgent) && /Electron/i.test(navigator.userAgent);
+  }, []);
+
   return (
-    <header className="h-11 sm:h-12 [@media(min-height:760px)]:lg:h-14 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 lg:gap-5 border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#111418] shrink-0">
-      {/* Zone 1: Compact Zones button (below md) + Wordmark */}
-      <div className="flex items-center gap-2 shrink-0">
+    <header
+      className={`${
+        isMacElectron
+          ? 'h-12 [@media(min-height:760px)]:lg:h-14 pl-24 pr-4 lg:pr-6 electron-drag'
+          : 'h-11 sm:h-12 [@media(min-height:760px)]:lg:h-14 px-3 sm:px-4 lg:px-6'
+      } flex items-center justify-between gap-2 sm:gap-3 lg:gap-5 border-b border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#111418] shrink-0`}
+    >
+      {/* Zone 1: Compact Zones button (below md) + Wordmark (offset past macOS traffic lights in Electron) */}
+      <div className="flex items-center gap-2 shrink-0 electron-no-drag">
         {onOpenZonesDrawer && (
           <button
             type="button"
@@ -50,7 +63,10 @@ export function TopBar({
       </div>
 
       {/* Zone 2: concise single-line navigation links */}
-      <nav className="flex items-center gap-2 sm:gap-2.5 lg:gap-4 overflow-x-auto no-scrollbar min-w-0" aria-label="Primary sections">
+      <nav
+        className="flex items-center gap-2 sm:gap-2.5 lg:gap-4 overflow-x-auto no-scrollbar min-w-0 electron-no-drag"
+        aria-label="Primary sections"
+      >
         {NAV_ITEMS.map((item) => {
           const active = activeView === item.id;
           return (
@@ -71,7 +87,7 @@ export function TopBar({
       </nav>
 
       {/* Zone 3: 1 primary action */}
-      <div className="flex items-center shrink-0">
+      <div className="flex items-center shrink-0 electron-no-drag">
         <button
           type="button"
           onClick={onOpenConnect}

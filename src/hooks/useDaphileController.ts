@@ -15,6 +15,8 @@ import {
   INITIAL_AUDIO_OPTIONS,
 } from '../data/referenceRig';
 import {
+  deleteLmsPlaylist,
+  enrichAlbumsWithTrackSpecs,
   fetchAlbumTracks,
   fetchFavorites,
   fetchInstalledPlugins,
@@ -23,37 +25,50 @@ import {
   fetchLibraryGenres,
   fetchLibraryPlaylists,
   fetchLibraryTracks,
+  fetchLmsPlaylistTracks,
   fetchMusicFolders,
   fetchPlayerStatus,
   fetchPluginItems,
   fetchServerOverview,
   playLmsAlbum,
+  playLmsCustomPlaylistTracks,
   playLmsFolderItem,
   playLmsPlaylist,
   playLmsPluginItem,
   playLmsTrack,
+  renameLmsPlaylist,
   resolveArtworkUrl,
   rpcCall,
+  saveLmsPlaylistFromQueue,
+  syncLmsFavoriteAdd,
   triggerDaphileServerPower,
 } from '../services/daphileClient';
 import {
   buildOnlineArtworkKey,
+  cleanMetadataAlbum,
   getCachedOnlineArtwork,
-  lookupOnlineArtwork,
+  getCachedOnlineMetadata,
+  lookupOnlineMetadata,
+  type OnlineTrackMetadata,
 } from '../services/artworkLookup';
+import { parseCueSheet, parseM3uPlaylist } from '../utils/cueParser';
 import type {
   AlbumItem,
   ArtistItem,
   ArtworkTarget,
   AudioOptionsConfig,
   AudioTrack,
+  CustomPlaylist,
+  CustomPlaylistTrack,
   DaphileHostProfile,
   DaphilePlayer,
+  FavoriteMediaItem,
   FavoriteStream,
   FolderItem,
   GenreItem,
   LmsPluginApp,
   LmsPluginItem,
+  MediaFavoriteKind,
   PlaylistItem,
   RepeatMode,
   ServerPowerAction,
@@ -67,7 +82,60 @@ import { isLmsSkinHosted } from '../utils/lanBridge';
 const STORAGE_PROFILES_KEY = 'philedeck_saved_profiles_v1';
 const STORAGE_ACTIVE_PROFILE_KEY = 'philedeck_active_profile_id_v1';
 const STORAGE_OPTIONS_KEY = 'philedeck_audio_options_v1';
+const STORAGE_FAVORITES_KEY = 'philedeck_custom_favorites_v1';
+const STORAGE_DELETED_FAVORITES_KEY = 'philedeck_deleted_favorites_v1';
+const STORAGE_MEDIA_FAVORITES_KEY = 'philedeck_media_favorites_v1';
+const STORAGE_CUSTOM_PLAYLISTS_KEY = 'philedeck_custom_playlists_v1';
 const LMS_SAME_ORIGIN_ID = 'lms-same-origin';
+
+function loadDeletedFavoriteKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_DELETED_FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadSavedFavorites(): FavoriteStream[] {
+  if (typeof window === 'undefined') return DEMO_FAVORITE_STREAMS;
+  try {
+    const deleted = new Set(loadDeletedFavoriteKeys());
+    const raw = localStorage.getItem(STORAGE_FAVORITES_KEY);
+    const base = raw ? (JSON.parse(raw) as FavoriteStream[]) : DEMO_FAVORITE_STREAMS;
+    if (!Array.isArray(base)) return DEMO_FAVORITE_STREAMS;
+    return base.filter((f) => f && !deleted.has(f.id) && !deleted.has((f.url || '').trim()));
+  } catch {
+    return DEMO_FAVORITE_STREAMS;
+  }
+}
+
+function loadMediaFavorites(): FavoriteMediaItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_MEDIA_FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as FavoriteMediaItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadCustomPlaylists(): CustomPlaylist[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_CUSTOM_PLAYLISTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CustomPlaylist[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function createSameOriginLmsProfile(): DaphileHostProfile {
   const origin =
@@ -163,7 +231,10 @@ export function useDaphileController() {
   const [artists, setArtists] = useState<ArtistItem[]>(DEMO_ARTISTS);
   const [genres, setGenres] = useState<GenreItem[]>(DEMO_GENRES);
   const [playlists, setPlaylists] = useState<PlaylistItem[]>(DEMO_PLAYLISTS);
-  const [favorites, setFavorites] = useState<FavoriteStream[]>(DEMO_FAVORITE_STREAMS);
+  const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>(loadCustomPlaylists);
+  const [mediaFavorites, setMediaFavorites] = useState<FavoriteMediaItem[]>(loadMediaFavorites);
+  const [favorites, setFavorites] = useState<FavoriteStream[]>(loadSavedFavorites);
+  const [deletedFavoriteKeys, setDeletedFavoriteKeys] = useState<string[]>(loadDeletedFavoriteKeys);
   const [folderItems, setFolderItems] = useState<FolderItem[]>(DEMO_FOLDERS.root);
   const [folderStack, setFolderStack] = useState<{ id: string; name: string }[]>([{ id: 'root', name: 'Music Library' }]);
   const [plugins, setPlugins] = useState<LmsPluginApp[]>(DEMO_PLUGINS);
@@ -216,20 +287,68 @@ export function useDaphileController() {
     }
   }, [audioOptions]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_FAVORITES_KEY, JSON.stringify(favorites));
+    } catch {
+      // ignore
+    }
+  }, [favorites]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_DELETED_FAVORITES_KEY, JSON.stringify(deletedFavoriteKeys));
+    } catch {
+      // ignore
+    }
+  }, [deletedFavoriteKeys]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_MEDIA_FAVORITES_KEY, JSON.stringify(mediaFavorites));
+    } catch {
+      // ignore
+    }
+  }, [mediaFavorites]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_CUSTOM_PLAYLISTS_KEY, JSON.stringify(customPlaylists));
+    } catch {
+      // ignore
+    }
+  }, [customPlaylists]);
+
   const activePlayer = useMemo(
     () => players.find((p) => p.playerid === activePlayerId) || players[0],
     [players, activePlayerId]
   );
 
-  const queue = useMemo(() => {
+  const rawQueue = useMemo(() => {
     if (activeProfile.mode === 'demo') {
       return demoQueues[activePlayer?.playerid || ''] || [];
     }
     return liveQueue;
   }, [activeProfile.mode, demoQueues, activePlayer?.playerid, liveQueue]);
 
-  const [onlineArtworkMap, setOnlineArtworkMap] = useState<Record<string, string>>({});
-  const attemptedArtworkKeysRef = useRef<Set<string>>(new Set());
+  const [onlineMetadataMap, setOnlineMetadataMap] = useState<Record<string, OnlineTrackMetadata>>({});
+  const attemptedMetadataKeysRef = useRef<Set<string>>(new Set());
+
+  const queue = useMemo(() => {
+    return rawQueue.map((t) => {
+      const key = buildOnlineArtworkKey(t);
+      const meta = (key ? onlineMetadataMap[key] : undefined) || getCachedOnlineMetadata(t);
+      if (!meta) return t;
+      const hasValidAlbum = Boolean(cleanMetadataAlbum(t.album));
+      const album = hasValidAlbum ? t.album : meta.album || t.album;
+      const year = t.year || meta.year;
+      const genre = t.genre || meta.genre;
+      if (album === t.album && year === t.year && genre === t.genre) {
+        return t;
+      }
+      return { ...t, album, year, genre };
+    });
+  }, [rawQueue, onlineMetadataMap]);
 
   const currentTrack = useMemo(() => {
     if (!activePlayer || queue.length === 0) return null;
@@ -238,32 +357,35 @@ export function useDaphileController() {
   }, [activePlayer, queue]);
 
   useEffect(() => {
-    if (activeProfile.mode === 'demo' || queue.length === 0) return;
+    if (activeProfile.mode === 'demo' || rawQueue.length === 0) return;
     const curIdx = activePlayer
-      ? Math.min(Math.max(activePlayer.playlistCurIndex, 0), queue.length - 1)
+      ? Math.min(Math.max(activePlayer.playlistCurIndex, 0), rawQueue.length - 1)
       : 0;
-    const candidates = [queue[curIdx], queue[curIdx + 1], queue[curIdx + 2]].filter(
+    const candidates = [rawQueue[curIdx], rawQueue[curIdx + 1], rawQueue[curIdx + 2]].filter(
       (t): t is AudioTrack => Boolean(t)
     );
 
     let cancelled = false;
     for (const track of candidates) {
-      if (resolveArtworkUrl(activeProfile, track)) continue;
-      const key = buildOnlineArtworkKey(track);
-      if (!key || onlineArtworkMap[key]) continue;
+      const needsArt = !resolveArtworkUrl(activeProfile, track);
+      const needsMeta = !cleanMetadataAlbum(track.album) || !track.year || !track.genre;
+      if (!needsArt && !needsMeta) continue;
 
-      const cached = getCachedOnlineArtwork(track);
+      const key = buildOnlineArtworkKey(track);
+      if (!key || onlineMetadataMap[key]) continue;
+
+      const cached = getCachedOnlineMetadata(track);
       if (cached) {
-        setOnlineArtworkMap((prev) => (prev[key] ? prev : { ...prev, [key]: cached }));
+        setOnlineMetadataMap((prev) => (prev[key] ? prev : { ...prev, [key]: cached }));
         continue;
       }
 
-      if (attemptedArtworkKeysRef.current.has(key)) continue;
-      attemptedArtworkKeysRef.current.add(key);
+      if (attemptedMetadataKeysRef.current.has(key)) continue;
+      attemptedMetadataKeysRef.current.add(key);
 
-      lookupOnlineArtwork(track).then((foundUrl) => {
-        if (!cancelled && foundUrl) {
-          setOnlineArtworkMap((prev) => (prev[key] ? prev : { ...prev, [key]: foundUrl }));
+      lookupOnlineMetadata(track).then((found) => {
+        if (!cancelled && (found.artworkUrl || found.album || found.year || found.genre)) {
+          setOnlineMetadataMap((prev) => (prev[key] ? prev : { ...prev, [key]: found }));
         }
       });
     }
@@ -271,7 +393,7 @@ export function useDaphileController() {
     return () => {
       cancelled = true;
     };
-  }, [activeProfile, activePlayer, onlineArtworkMap, queue]);
+  }, [activeProfile, activePlayer, onlineMetadataMap, rawQueue]);
 
   const getArtworkFor = useCallback(
     (item?: ArtworkTarget) => {
@@ -279,9 +401,9 @@ export function useDaphileController() {
       if (lmsArt) return lmsArt;
       const key = buildOnlineArtworkKey(item);
       if (!key) return undefined;
-      return onlineArtworkMap[key] || getCachedOnlineArtwork(item);
+      return onlineMetadataMap[key]?.artworkUrl || getCachedOnlineArtwork(item);
     },
-    [activeProfile, onlineArtworkMap]
+    [activeProfile, onlineMetadataMap]
   );
 
   // Load only lightweight server overview & favorites on connect; Library & Plugins load lazily when opened
@@ -301,7 +423,7 @@ export function useDaphileController() {
       setArtists(DEMO_ARTISTS);
       setGenres(DEMO_GENRES);
       setPlaylists(DEMO_PLAYLISTS);
-      setFavorites(DEMO_FAVORITE_STREAMS);
+      setFavorites(loadSavedFavorites());
       setFolderItems(DEMO_FOLDERS.root);
       setFolderStack([{ id: 'root', name: 'Music Library' }]);
       setPlugins(DEMO_PLUGINS);
@@ -343,8 +465,20 @@ export function useDaphileController() {
         setActivePlayerId('');
       }
 
-      const favs = await fetchFavorites(profile).catch(() => [] as FavoriteStream[]);
-      setFavorites(favs.length > 0 ? favs : DEMO_FAVORITE_STREAMS);
+      const lmsFavs = await fetchFavorites(profile).catch(() => [] as FavoriteStream[]);
+      const deletedSet = new Set(loadDeletedFavoriteKeys());
+      const localFavs = loadSavedFavorites();
+      const seenUrls = new Set(localFavs.map((f) => f.url.trim()));
+      const mergedFavs = [...localFavs];
+      for (const fav of lmsFavs) {
+        const cleanUrl = fav.url.trim();
+        if (deletedSet.has(fav.id) || deletedSet.has(cleanUrl)) continue;
+        if (!seenUrls.has(cleanUrl)) {
+          seenUrls.add(cleanUrl);
+          mergedFavs.push(fav);
+        }
+      }
+      setFavorites(mergedFavs);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to connect to Daphile host.';
       setConnectionError(msg);
@@ -370,12 +504,18 @@ export function useDaphileController() {
     try {
       const [alb, trkRes] = await Promise.all([
         fetchLibraryAlbums(activeProfile, { maxItems: 250 }),
-        fetchLibraryTracks(activeProfile, { start: 0, limit: 200 }),
+        fetchLibraryTracks(activeProfile, { start: 0, limit: 400 }),
       ]);
       if (libraryLoadingProfileRef.current !== targetId) return;
       setAlbums(alb);
       setTracks(trkRes.items);
       setTotalTracksCount(trkRes.totalCount);
+
+      void enrichAlbumsWithTrackSpecs(activeProfile, alb, trkRes.items).then((enrichedAlbums) => {
+        if (libraryLoadedProfileRef.current === targetId || libraryLoadingProfileRef.current === targetId) {
+          setAlbums(enrichedAlbums);
+        }
+      });
 
       const [art, gen] = await Promise.all([
         fetchLibraryArtists(activeProfile, { maxItems: 250 }),
@@ -1054,7 +1194,7 @@ export function useDaphileController() {
   );
 
   const playPlaylist = useCallback(
-    async (playlist: PlaylistItem) => {
+    async (playlist: PlaylistItem, mode: 'load' | 'add' | 'insert' = 'load') => {
       const player = requireActivePlayer();
       if (!player) return;
       if (activeProfile.mode === 'demo') {
@@ -1064,8 +1204,17 @@ export function useDaphileController() {
             : playlist.id === 'pl-2'
             ? DEMO_TRACKS.slice(4, 8)
             : DEMO_TRACKS.filter((t) => (t.dynamicRange ?? 0) >= 14);
-        setDemoQueues((prev) => ({ ...prev, [player.playerid]: subset }));
-        if (subset[0]) {
+        setDemoQueues((prev) => {
+          const cur = prev[player.playerid] || [];
+          if (mode === 'load') return { ...prev, [player.playerid]: subset };
+          if (mode === 'insert') {
+            const copy = [...cur];
+            copy.splice(player.playlistCurIndex + 1, 0, ...subset);
+            return { ...prev, [player.playerid]: copy };
+          }
+          return { ...prev, [player.playerid]: [...cur, ...subset] };
+        });
+        if (mode === 'load' && subset[0]) {
           patchDemoPlayer({
             playlistCurIndex: 0,
             time: 0,
@@ -1075,18 +1224,436 @@ export function useDaphileController() {
             power: true,
           });
         }
-        notify(`Loaded playlist "${playlist.name}"`);
+        notify(
+          mode === 'load'
+            ? `Loaded playlist "${playlist.name}"`
+            : mode === 'insert'
+            ? `Queued "${playlist.name}" next`
+            : `Appended "${playlist.name}" to queue`
+        );
         return;
       }
       try {
-        await playLmsPlaylist(activeProfile, player.playerid, playlist, player.power);
-        notify(`Loaded playlist "${playlist.name}"`);
+        await playLmsPlaylist(activeProfile, player.playerid, playlist, player.power, mode);
+        notify(
+          mode === 'load'
+            ? `Loaded playlist "${playlist.name}"`
+            : `Updated queue with "${playlist.name}"`
+        );
         await refreshActivePlayerStatus(player.playerid);
       } catch (err) {
         notify(err instanceof Error ? err.message : `Could not load playlist "${playlist.name}"`, 'error');
       }
     },
     [activeProfile, notify, patchDemoPlayer, refreshActivePlayerStatus, requireActivePlayer]
+  );
+
+  const loadLmsPlaylistTracks = useCallback(
+    async (playlistId: string): Promise<AudioTrack[]> => {
+      if (activeProfile.mode === 'demo') {
+        if (playlistId === 'pl-1') return [DEMO_TRACKS[0], DEMO_TRACKS[4], DEMO_TRACKS[12]];
+        if (playlistId === 'pl-2') return DEMO_TRACKS.slice(4, 8);
+        return DEMO_TRACKS.filter((t) => (t.dynamicRange ?? 0) >= 14);
+      }
+      try {
+        return await fetchLmsPlaylistTracks(activeProfile, playlistId);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to read playlist tracks', 'error');
+        return [];
+      }
+    },
+    [activeProfile, notify]
+  );
+
+  const audioTrackToCustomTrack = useCallback((t: AudioTrack): CustomPlaylistTrack => ({
+    id: `pt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    duration: t.duration,
+    format: t.format,
+    samplerate: t.samplerate,
+    samplesize: t.samplesize,
+    bitrate: t.bitrate,
+    year: t.year,
+    genre: t.genre,
+    url: t.url,
+    trackId: /^\d+$/.test(t.id) ? t.id : undefined,
+    artworkUrl: t.artworkUrl,
+    coverId: t.coverId,
+    hasCoverArt: t.hasCoverArt,
+  }), []);
+
+  const saveQueueAsPlaylist = useCallback(
+    async (rawName: string): Promise<CustomPlaylist | null> => {
+      const cleanName = rawName.trim();
+      if (!cleanName) {
+        notify('Enter a playlist name first.', 'error');
+        return null;
+      }
+      if (queue.length === 0) {
+        notify('Play Queue is empty — add tracks before saving a playlist.', 'error');
+        return null;
+      }
+
+      const now = Date.now();
+      const playlistTracks = queue.map(audioTrackToCustomTrack);
+      const created: CustomPlaylist = {
+        id: `pl-local-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        source: 'queue',
+        createdAt: now,
+        updatedAt: now,
+        tracks: playlistTracks,
+      };
+
+      setCustomPlaylists((prev) => [created, ...prev]);
+
+      let savedOnLms = false;
+      if (activeProfile.mode !== 'demo' && activePlayer) {
+        savedOnLms = await saveLmsPlaylistFromQueue(activeProfile, activePlayer.playerid, cleanName);
+        if (savedOnLms) {
+          fetchLibraryPlaylists(activeProfile, 250)
+            .then((pls) => setPlaylists(pls))
+            .catch(() => {});
+        }
+      }
+
+      notify(
+        savedOnLms
+          ? `Saved "${cleanName}" (${playlistTracks.length} tracks) to Playlists & Daphile Server`
+          : `Saved "${cleanName}" (${playlistTracks.length} tracks) to My Playlists`
+      );
+      return created;
+    },
+    [activePlayer, activeProfile, audioTrackToCustomTrack, notify, queue]
+  );
+
+  const createCustomPlaylist = useCallback(
+    (rawName: string, initialTracks: CustomPlaylistTrack[] = []): CustomPlaylist | null => {
+      const cleanName = rawName.trim();
+      if (!cleanName) return null;
+      const now = Date.now();
+      const created: CustomPlaylist = {
+        id: `pl-local-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        source: 'manual',
+        createdAt: now,
+        updatedAt: now,
+        tracks: initialTracks,
+      };
+      setCustomPlaylists((prev) => [created, ...prev]);
+      notify(`Created playlist "${cleanName}"`);
+      return created;
+    },
+    [notify]
+  );
+
+  const importPlaylistContent = useCallback(
+    (fileName: string, content: string): CustomPlaylist | null => {
+      const lower = fileName.toLowerCase();
+      const parsed =
+        lower.endsWith('.m3u') || lower.endsWith('.m3u8')
+          ? parseM3uPlaylist(content, fileName)
+          : parseCueSheet(content, fileName);
+
+      if (parsed.tracks.length === 0) {
+        notify(`Could not find any tracks in "${fileName}".`, 'error');
+        return null;
+      }
+
+      setCustomPlaylists((prev) => [parsed, ...prev]);
+      notify(`Imported "${parsed.name}" (${parsed.tracks.length} tracks) from ${parsed.source.toUpperCase()}`);
+      return parsed;
+    },
+    [notify]
+  );
+
+  const renameCustomPlaylist = useCallback(
+    (playlistId: string, newName: string) => {
+      const clean = newName.trim();
+      if (!clean) return;
+      setCustomPlaylists((prev) =>
+        prev.map((pl) => (pl.id === playlistId ? { ...pl, name: clean, updatedAt: Date.now() } : pl))
+      );
+      notify(`Renamed playlist to "${clean}"`);
+    },
+    [notify]
+  );
+
+  const deleteCustomPlaylist = useCallback(
+    (playlistId: string) => {
+      const target = customPlaylists.find((p) => p.id === playlistId);
+      setCustomPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
+      notify(target ? `Deleted playlist "${target.name}"` : 'Deleted playlist');
+    },
+    [customPlaylists, notify]
+  );
+
+  const addTracksToCustomPlaylist = useCallback(
+    (playlistId: string, newTracks: CustomPlaylistTrack[]) => {
+      if (newTracks.length === 0) return;
+      const target = customPlaylists.find((p) => p.id === playlistId);
+      setCustomPlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === playlistId
+            ? { ...pl, tracks: [...pl.tracks, ...newTracks], updatedAt: Date.now() }
+            : pl
+        )
+      );
+      notify(
+        target
+          ? `Added ${newTracks.length} track(s) to "${target.name}"`
+          : `Added ${newTracks.length} track(s) to playlist`
+      );
+    },
+    [customPlaylists, notify]
+  );
+
+  const addAlbumToCustomPlaylist = useCallback(
+    async (playlistId: string, album: AlbumItem) => {
+      const albumTracks = await loadAlbumTracks(album.id);
+      if (albumTracks.length === 0) {
+        notify(`No tracks loaded for "${album.title}".`, 'error');
+        return;
+      }
+      addTracksToCustomPlaylist(playlistId, albumTracks.map(audioTrackToCustomTrack));
+    },
+    [addTracksToCustomPlaylist, audioTrackToCustomTrack, loadAlbumTracks, notify]
+  );
+
+  const addFolderItemToCustomPlaylist = useCallback(
+    async (playlistId: string, item: FolderItem) => {
+      if (activeProfile.mode === 'demo') {
+        const children = item.type === 'folder' ? DEMO_FOLDERS[item.id] || [] : [item];
+        const mapped: CustomPlaylistTrack[] = children
+          .filter((c) => c.type !== 'folder')
+          .map((c) => {
+            const matched = DEMO_TRACKS.find((t) => t.id === c.id);
+            if (matched) return audioTrackToCustomTrack(matched);
+            return {
+              id: `fld-trk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              title: c.name,
+              artist: 'Music Folders',
+              album: folderStack[folderStack.length - 1]?.name || 'Music Folders',
+              duration: 0,
+              url: c.url,
+              cueFile: c.name,
+            };
+          });
+        if (mapped.length > 0) addTracksToCustomPlaylist(playlistId, mapped);
+        return;
+      }
+
+      try {
+        const items =
+          item.type === 'folder'
+            ? (await fetchMusicFolders(activeProfile, item.id)).filter((c) => c.type !== 'folder')
+            : [item];
+
+        const mapped: CustomPlaylistTrack[] = items.map((c) => ({
+          id: `fld-trk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: c.name,
+          artist: folderStack[folderStack.length - 1]?.name || 'Music Folders',
+          album: item.type === 'folder' ? item.name : folderStack[folderStack.length - 1]?.name || 'Music Folders',
+          duration: 0,
+          format: c.formatBadge?.split('·')[0]?.trim(),
+          url: c.url,
+          trackId: /^\d+$/.test(c.id) ? c.id : undefined,
+          cueFile: c.name,
+        }));
+
+        if (mapped.length === 0) {
+          notify(`Folder "${item.name}" has no direct audio files.`, 'error');
+          return;
+        }
+        addTracksToCustomPlaylist(playlistId, mapped);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : `Failed adding "${item.name}" to playlist`, 'error');
+      }
+    },
+    [activeProfile, addTracksToCustomPlaylist, audioTrackToCustomTrack, folderStack, notify]
+  );
+
+  const moveTrackInCustomPlaylist = useCallback(
+    (playlistId: string, fromIdx: number, toIdx: number) => {
+      setCustomPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          if (toIdx < 0 || toIdx >= pl.tracks.length) return pl;
+          const next = [...pl.tracks];
+          const [moved] = next.splice(fromIdx, 1);
+          next.splice(toIdx, 0, moved);
+          return { ...pl, tracks: next, updatedAt: Date.now() };
+        })
+      );
+    },
+    []
+  );
+
+  const removeTrackFromCustomPlaylist = useCallback(
+    (playlistId: string, trackIdx: number) => {
+      setCustomPlaylists((prev) =>
+        prev.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          const next = pl.tracks.filter((_, idx) => idx !== trackIdx);
+          return { ...pl, tracks: next, updatedAt: Date.now() };
+        })
+      );
+    },
+    []
+  );
+
+  const appendCurrentQueueToCustomPlaylist = useCallback(
+    (playlistId: string) => {
+      if (queue.length === 0) {
+        notify('Play Queue is empty.', 'error');
+        return;
+      }
+      addTracksToCustomPlaylist(playlistId, queue.map(audioTrackToCustomTrack));
+    },
+    [addTracksToCustomPlaylist, audioTrackToCustomTrack, notify, queue]
+  );
+
+  const playCustomPlaylist = useCallback(
+    async (playlist: CustomPlaylist, mode: 'load' | 'add' | 'insert') => {
+      const player = requireActivePlayer();
+      if (!player) return;
+      if (playlist.tracks.length === 0) {
+        notify(`Playlist "${playlist.name}" is empty.`, 'error');
+        return;
+      }
+
+      if (activeProfile.mode === 'demo') {
+        const mapped: AudioTrack[] = playlist.tracks.map((pt, i) => ({
+          id: pt.trackId || pt.id || `pl-trk-${i}`,
+          title: pt.title,
+          artist: pt.artist,
+          album: pt.album || playlist.cueAlbum || playlist.name,
+          duration: pt.duration || 240,
+          bitrate: pt.bitrate || '1,411 kbps',
+          samplerate: pt.samplerate || 44100,
+          samplesize: pt.samplesize || 16,
+          format: pt.format || 'FLAC',
+          channels: 2,
+          year: pt.year || playlist.cueYear,
+          genre: pt.genre || playlist.cueGenre,
+          artworkUrl: pt.artworkUrl || DEMO_ALBUMS[i % DEMO_ALBUMS.length]?.artworkUrl,
+          url: pt.url,
+          isHiRes: (pt.samplerate || 44100) > 48000 || (pt.samplesize || 16) > 16,
+        }));
+        setDemoQueues((prev) => {
+          const cur = prev[player.playerid] || [];
+          if (mode === 'load') return { ...prev, [player.playerid]: mapped };
+          if (mode === 'insert') {
+            const copy = [...cur];
+            copy.splice(player.playlistCurIndex + 1, 0, ...mapped);
+            return { ...prev, [player.playerid]: copy };
+          }
+          return { ...prev, [player.playerid]: [...cur, ...mapped] };
+        });
+        if (mode === 'load' && mapped[0]) {
+          patchDemoPlayer({
+            playlistCurIndex: 0,
+            time: 0,
+            duration: mapped[0].duration,
+            mode: 'play',
+            isplaying: true,
+            power: true,
+          });
+        }
+        notify(
+          mode === 'load'
+            ? `Playing "${playlist.name}" (${mapped.length} tracks)`
+            : mode === 'insert'
+            ? `Queued "${playlist.name}" next`
+            : `Appended "${playlist.name}" to queue`
+        );
+        return;
+      }
+
+      try {
+        const res = await playLmsCustomPlaylistTracks(
+          activeProfile,
+          player.playerid,
+          playlist.tracks,
+          mode,
+          player.power
+        );
+        notify(
+          res.unresolvedCount > 0
+            ? `Queued ${res.queuedCount} tracks from "${playlist.name}" (${res.unresolvedCount} unindexed in Daphile)`
+            : mode === 'load'
+            ? `Playing "${playlist.name}" (${res.queuedCount} tracks)`
+            : `Added "${playlist.name}" (${res.queuedCount} tracks) to queue`
+        );
+        await refreshActivePlayerStatus(player.playerid);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : `Could not play "${playlist.name}"`, 'error');
+      }
+    },
+    [activeProfile, notify, patchDemoPlayer, refreshActivePlayerStatus, requireActivePlayer]
+  );
+
+  const importLmsPlaylistToCustom = useCallback(
+    async (playlist: PlaylistItem): Promise<CustomPlaylist | null> => {
+      const loadedTracks = await loadLmsPlaylistTracks(playlist.id);
+      if (loadedTracks.length === 0) {
+        notify(`No tracks returned for "${playlist.name}".`, 'error');
+        return null;
+      }
+      const now = Date.now();
+      const custom: CustomPlaylist = {
+        id: `pl-local-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        name: `${playlist.name} (Copy)`,
+        source: 'manual',
+        createdAt: now,
+        updatedAt: now,
+        tracks: loadedTracks.map(audioTrackToCustomTrack),
+      };
+      setCustomPlaylists((prev) => [custom, ...prev]);
+      notify(`Cloned "${playlist.name}" (${loadedTracks.length} tracks) to My Playlists for editing`);
+      return custom;
+    },
+    [audioTrackToCustomTrack, loadLmsPlaylistTracks, notify]
+  );
+
+  const deleteLmsServerPlaylist = useCallback(
+    async (playlist: PlaylistItem) => {
+      if (activeProfile.mode === 'demo') {
+        setPlaylists((prev) => prev.filter((p) => p.id !== playlist.id));
+        notify(`Deleted playlist "${playlist.name}"`);
+        return;
+      }
+      const ok = await deleteLmsPlaylist(activeProfile, playlist.id);
+      if (ok) {
+        setPlaylists((prev) => prev.filter((p) => p.id !== playlist.id));
+        notify(`Deleted Daphile playlist "${playlist.name}"`);
+      } else {
+        notify(`Could not delete server playlist "${playlist.name}" on Daphile`, 'error');
+      }
+    },
+    [activeProfile, notify]
+  );
+
+  const renameLmsServerPlaylist = useCallback(
+    async (playlist: PlaylistItem, newName: string) => {
+      const clean = newName.trim();
+      if (!clean) return;
+      if (activeProfile.mode === 'demo') {
+        setPlaylists((prev) => prev.map((p) => (p.id === playlist.id ? { ...p, name: clean } : p)));
+        notify(`Renamed playlist to "${clean}"`);
+        return;
+      }
+      const ok = await renameLmsPlaylist(activeProfile, playlist.id, clean);
+      if (ok) {
+        setPlaylists((prev) => prev.map((p) => (p.id === playlist.id ? { ...p, name: clean } : p)));
+        notify(`Renamed server playlist to "${clean}"`);
+      } else {
+        notify(`Could not rename server playlist "${playlist.name}" on Daphile`, 'error');
+      }
+    },
+    [activeProfile, notify]
   );
 
   const playStreamUrl = useCallback(
@@ -1125,6 +1692,10 @@ export function useDaphileController() {
           await rpcCall(activeProfile, player.playerid, ['power', 1]);
         }
         await rpcCall(activeProfile, player.playerid, ['playlist', 'play', streamUrl.trim(), title]);
+        const st = await rpcCall<Record<string, unknown>>(activeProfile, player.playerid, ['status', 0, 1]);
+        if (String(st.mode ?? '') !== 'play') {
+          await rpcCall(activeProfile, player.playerid, ['play']);
+        }
         notify(`Streaming "${title}"`);
         await refreshActivePlayerStatus(player.playerid);
       } catch (err) {
@@ -1405,6 +1976,12 @@ export function useDaphileController() {
         setTracks(trkRes.items);
         setTotalTracksCount(trkRes.totalCount);
         if (art) setArtists(art);
+
+        void enrichAlbumsWithTrackSpecs(activeProfile, alb, trkRes.items).then((enrichedAlbums) => {
+          if (seq === searchSeqRef.current) {
+            setAlbums(enrichedAlbums);
+          }
+        });
       } catch (err) {
         if (seq === searchSeqRef.current) {
           notify(err instanceof Error ? err.message : 'Library search failed', 'error');
@@ -1438,9 +2015,139 @@ export function useDaphileController() {
 
   const addCustomFavorite = useCallback(
     (stream: Omit<FavoriteStream, 'id'>) => {
-      const next: FavoriteStream = { ...stream, id: `fav-${Date.now()}` };
-      setFavorites((prev) => [next, ...prev]);
-      notify(`Saved "${stream.name}" to Streams`);
+      const cleanUrl = stream.url.trim();
+      setDeletedFavoriteKeys((prev) => prev.filter((k) => k !== cleanUrl));
+      setFavorites((prev) => {
+        const existing = prev.find((f) => f.url.trim() === cleanUrl);
+        if (existing) {
+          return prev.map((f) => (f.id === existing.id ? { ...f, isFavorite: true } : f));
+        }
+        const next: FavoriteStream = {
+          ...stream,
+          url: cleanUrl,
+          id: `fav-${Date.now()}`,
+          isFavorite: stream.isFavorite ?? true,
+        };
+        return [next, ...prev];
+      });
+      void syncLmsFavoriteAdd(activeProfile, stream.name, cleanUrl);
+      notify(`Saved "${stream.name}" to Radio Favorites`);
+    },
+    [activeProfile, notify]
+  );
+
+  const toggleRadioFavorite = useCallback(
+    (id: string) => {
+      const target = favorites.find((f) => f.id === id);
+      if (!target) return;
+      const currentFav = target.isFavorite ?? !target.isBuiltIn;
+      const nextFav = !currentFav;
+      setFavorites((prev) =>
+        prev.map((f) => (f.id === id ? { ...f, isFavorite: nextFav } : f))
+      );
+      if (nextFav) {
+        void syncLmsFavoriteAdd(activeProfile, target.name, target.url);
+      }
+      notify(
+        nextFav
+          ? `Added "${target.name}" to Radio Favorites`
+          : `Removed "${target.name}" from Radio Favorites`
+      );
+    },
+    [activeProfile, favorites, notify]
+  );
+
+  const mediaFavoriteIds = useMemo(
+    () => new Set(mediaFavorites.map((m) => m.id)),
+    [mediaFavorites]
+  );
+
+  const isMediaFavorited = useCallback(
+    (kind: MediaFavoriteKind, targetId: string) => mediaFavoriteIds.has(`${kind}:${targetId}`),
+    [mediaFavoriteIds]
+  );
+
+  const toggleMediaFavorite = useCallback(
+    (item: Omit<FavoriteMediaItem, 'id' | 'addedAt'>) => {
+      const compositeId = `${item.kind}:${item.targetId}`;
+      const exists = mediaFavoriteIds.has(compositeId);
+      if (exists) {
+        setMediaFavorites((prev) => prev.filter((m) => m.id !== compositeId));
+        notify(`Removed "${item.title}" from Favorites`);
+      } else {
+        const created: FavoriteMediaItem = {
+          ...item,
+          id: compositeId,
+          addedAt: Date.now(),
+        };
+        setMediaFavorites((prev) => [created, ...prev]);
+        if (item.url) {
+          void syncLmsFavoriteAdd(activeProfile, item.title, item.url);
+        }
+        notify(`Added "${item.title}" to Favorites`);
+      }
+    },
+    [activeProfile, mediaFavoriteIds, notify]
+  );
+
+  const removeMediaFavorite = useCallback(
+    (id: string) => {
+      const target = mediaFavorites.find((m) => m.id === id);
+      setMediaFavorites((prev) => prev.filter((m) => m.id !== id));
+      notify(target ? `Removed "${target.title}" from Favorites` : 'Removed from Favorites');
+    },
+    [mediaFavorites, notify]
+  );
+
+  const playMediaFavorite = useCallback(
+    async (item: FavoriteMediaItem, mode: 'load' | 'add' | 'insert') => {
+      if (item.kind === 'album' && item.album) {
+        await playAlbum(item.album, mode);
+      } else if (item.kind === 'track' && item.track) {
+        await playTrackItem(item.track, mode);
+      } else if (item.kind === 'folder' && item.folder) {
+        await playFolderItem(item.folder, mode);
+      } else if (item.kind === 'playlist' && item.playlist) {
+        await playPlaylist(item.playlist, mode);
+      } else if (item.url) {
+        await playStreamUrl(item.url, item.title);
+      }
+    },
+    [playAlbum, playFolderItem, playPlaylist, playStreamUrl, playTrackItem]
+  );
+
+  const deleteCustomFavorite = useCallback(
+    (id: string) => {
+      const target = favorites.find((f) => f.id === id);
+      setDeletedFavoriteKeys((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        if (target?.url) next.add(target.url.trim());
+        return Array.from(next);
+      });
+      setFavorites((prev) => prev.filter((f) => f.id !== id));
+      notify(target ? `Removed "${target.name}" from favorites` : 'Removed stream from favorites');
+    },
+    [favorites, notify]
+  );
+
+  const updateCustomFavorite = useCallback(
+    (arg1: string | FavoriteStream, arg2?: Partial<FavoriteStream>) => {
+      if (typeof arg1 === 'object' && arg1 !== null && 'id' in arg1) {
+        const stream: FavoriteStream = { ...arg1, url: arg1.url.trim() };
+        setDeletedFavoriteKeys((prev) => prev.filter((k) => k !== stream.id && k !== stream.url));
+        setFavorites((prev) =>
+          prev.map((f) => (f.id === stream.id ? stream : f))
+        );
+        notify(`Updated "${stream.name}"`);
+      } else if (typeof arg1 === 'string' && arg2) {
+        const id = arg1;
+        const patch = arg2;
+        setFavorites((prev) =>
+          prev.map((f) => (f.id === id ? { ...f, ...patch } : f))
+        );
+        notify('Updated radio stream');
+      }
     },
     [notify]
   );
@@ -1639,6 +2346,8 @@ export function useDaphileController() {
     artists,
     genres,
     playlists,
+    customPlaylists,
+    mediaFavorites,
     favorites,
     folderItems,
     folderStack,
@@ -1671,6 +2380,23 @@ export function useDaphileController() {
     playTrackItem,
     playFolderItem,
     playPlaylist,
+    loadLmsPlaylistTracks,
+    audioTrackToCustomTrack,
+    saveQueueAsPlaylist,
+    createCustomPlaylist,
+    importPlaylistContent,
+    renameCustomPlaylist,
+    deleteCustomPlaylist,
+    addTracksToCustomPlaylist,
+    addAlbumToCustomPlaylist,
+    addFolderItemToCustomPlaylist,
+    moveTrackInCustomPlaylist,
+    removeTrackFromCustomPlaylist,
+    appendCurrentQueueToCustomPlaylist,
+    playCustomPlaylist,
+    importLmsPlaylistToCustom,
+    deleteLmsServerPlaylist,
+    renameLmsServerPlaylist,
     playStreamUrl,
     openFolder,
     searchLibrary,
@@ -1680,6 +2406,13 @@ export function useDaphileController() {
     triggerRescan,
     triggerServerPower,
     addCustomFavorite,
+    toggleRadioFavorite,
+    deleteCustomFavorite,
+    updateCustomFavorite,
+    isMediaFavorited,
+    toggleMediaFavorite,
+    removeMediaFavorite,
+    playMediaFavorite,
     ensureLibraryLoaded,
     ensureFoldersLoaded,
     refreshFolders,

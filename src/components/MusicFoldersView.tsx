@@ -3,6 +3,8 @@ import {
   CornerLeftUp,
   Folder,
   FolderOpen,
+  FolderPlus,
+  Heart,
   ListEnd,
   ListPlus,
   Loader2,
@@ -19,6 +21,9 @@ interface MusicFoldersViewProps {
   folderItems: FolderItem[];
   folderStack: { id: string; name: string }[];
   loading: boolean;
+  isFolderFavorited: (folderId: string) => boolean;
+  onToggleFavoriteFolderItem: (item: FolderItem) => void;
+  onAddFolderItemToPlaylist: (item: FolderItem) => void;
   onOpenFolder: (folder: { id: string; name: string }) => void;
   onPlayFolderItem: (item: FolderItem, mode: 'load' | 'add' | 'insert') => void;
   onRefresh: () => void;
@@ -28,6 +33,9 @@ export function MusicFoldersView({
   folderItems,
   folderStack,
   loading,
+  isFolderFavorited,
+  onToggleFavoriteFolderItem,
+  onAddFolderItemToPlaylist,
   onOpenFolder,
   onPlayFolderItem,
   onRefresh,
@@ -38,6 +46,7 @@ export function MusicFoldersView({
     id: 'root',
     name: 'Music Library',
   };
+  const activeShare = folderStack.length > 1 ? folderStack[1]?.name : undefined;
   const parentFolder =
     folderStack.length > 1 ? folderStack[folderStack.length - 2] : null;
 
@@ -162,7 +171,12 @@ export function MusicFoldersView({
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {activeShare && (
+              <span className="px-2 py-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                Share: {activeShare}
+              </span>
+            )}
             <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 mr-1">
               {folderCount > 0 ? `${folderCount} folders` : ''}
               {folderCount > 0 && trackCount > 0 ? ' · ' : ''}
@@ -205,6 +219,42 @@ export function MusicFoldersView({
                   <ListPlus className="w-3.5 h-3.5" />
                   Queue Folder
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAddFolderItemToPlaylist({
+                      id: currentFolder.id,
+                      name: currentFolder.name,
+                      type: 'folder',
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#181C23] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <FolderPlus className="w-3.5 h-3.5 text-amber-500" />
+                  + Playlist
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onToggleFavoriteFolderItem({
+                      id: currentFolder.id,
+                      name: currentFolder.name,
+                      type: 'folder',
+                    })
+                  }
+                  aria-label="Favorite current folder"
+                  className={`p-1.5 rounded-lg border transition-colors ${
+                    isFolderFavorited(currentFolder.id)
+                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-500'
+                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#181C23] text-zinc-500 hover:text-rose-500'
+                  }`}
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      isFolderFavorited(currentFolder.id) ? 'fill-rose-500 text-rose-500' : ''
+                    }`}
+                  />
+                </button>
               </>
             )}
           </div>
@@ -237,6 +287,7 @@ export function MusicFoldersView({
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
             {filteredItems.map((item) => {
               const isDir = item.type === 'folder';
+              const rowShare = item.shareName || activeShare;
               return (
                 <div
                   key={`${item.type}-${item.id}-${item.name}`}
@@ -258,10 +309,20 @@ export function MusicFoldersView({
                     ) : (
                       <Music className="w-4 h-4 text-zinc-400 shrink-0" />
                     )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                    <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                         {item.name}
-                      </div>
+                      </span>
+                      {rowShare && (
+                        <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 shrink-0">
+                          Share: {rowShare}
+                        </span>
+                      )}
+                      {!isDir && item.formatBadge && (
+                        <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 shrink-0">
+                          {item.formatBadge}
+                        </span>
+                      )}
                     </div>
                   </button>
 
@@ -294,6 +355,29 @@ export function MusicFoldersView({
                     >
                       <ListPlus className="w-3.5 h-3.5" />
                       Queue
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onAddFolderItemToPlaylist(item)}
+                      title="Add to custom playlist"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-zinc-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                    >
+                      <FolderPlus className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Playlist</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavoriteFolderItem(item)}
+                      aria-label={isFolderFavorited(item.id) ? `Remove ${item.name} from favorites` : `Favorite ${item.name}`}
+                      className="p-1.5 rounded-md text-zinc-400 hover:text-rose-500 transition-colors"
+                    >
+                      <Heart
+                        className={`w-3.5 h-3.5 ${
+                          isFolderFavorited(item.id) ? 'fill-rose-500 text-rose-500' : ''
+                        }`}
+                      />
                     </button>
                   </div>
                 </div>

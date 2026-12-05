@@ -10,7 +10,7 @@ interface StereoAnalyzerPanelProps {
   fitViewport?: boolean;
 }
 
-type MeterMode = 'split' | 'rta' | 'vu';
+type MeterMode = 'rta' | 'digital_vu' | 'vu' | 'dynamic';
 type SignalSource = 'lms' | 'live_input';
 
 const BAND_FREQS = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
@@ -191,6 +191,152 @@ function drawAnalogVuMeter(
   ctx.fill();
 }
 
+function drawDigitalVuMeter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  channelLabel: 'LEFT (L)' | 'RIGHT (R)',
+  rmsLevel: number,
+  peakLevel: number,
+  isDark: boolean
+) {
+  ctx.clearRect(0, 0, width, height);
+
+  const bg = isDark ? '#0B0D11' : '#F8FAFC';
+  const border = isDark ? '#27272A' : '#E4E4E7';
+  const textColor = isDark ? '#A1A1AA' : '#52525B';
+  const titleColor = isDark ? '#F4F4F5' : '#18181B';
+  const tickColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
+
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(0.5, 0.5, width - 1, height - 1, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  const padX = 12;
+  const headerY = 14;
+  const peakDb = linearToDbfs(peakLevel);
+  const rmsDb = linearToDbfs(rmsLevel);
+
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = titleColor;
+  ctx.fillText(`${channelLabel} · DIGITAL VU`, padX, headerY);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = peakDb > -3 ? '#EF4444' : textColor;
+  ctx.fillText(peakDb <= -59 ? '-∞ dBFS' : `PEAK ${peakDb.toFixed(1)} dBFS`, width - padX, headerY);
+
+  // Calibrated dB mapping (-48 dB to +3 dB mapped onto 0..1)
+  const dbToNorm = (db: number) => Math.max(0, Math.min(1, (db + 48) / 51));
+  const peakNorm = peakLevel <= 0.001 ? 0 : dbToNorm(peakDb + 3);
+  const rmsNorm = rmsLevel <= 0.001 ? 0 : dbToNorm(rmsDb + 3);
+
+  const innerW = Math.max(80, width - padX * 2);
+  const segCount = Math.max(24, Math.min(48, Math.floor(innerW / 8)));
+  const segGap = 2;
+  const segW = Math.max(3, (innerW - segGap * (segCount - 1)) / segCount);
+
+  const bodyTop = 28;
+  const bodyBottom = height - 20;
+  const availH = Math.max(40, bodyBottom - bodyTop);
+  const scaleH = 16;
+  const barAreaH = Math.max(24, availH - scaleH);
+  const peakBarH = Math.max(12, Math.floor(barAreaH * 0.54));
+  const rmsBarH = Math.max(10, barAreaH - peakBarH - 6);
+
+  const peakY = bodyTop;
+  const scaleY = peakY + peakBarH + Math.floor(scaleH * 0.52);
+  const rmsY = peakY + peakBarH + scaleH;
+
+  // Draw Peak segmented bar
+  const peakHoldIdx = Math.min(segCount - 1, Math.floor(peakNorm * segCount));
+  for (let i = 0; i < segCount; i++) {
+    const frac = (i + 0.5) / segCount;
+    const x = padX + i * (segW + segGap);
+    const isLit = peakNorm > 0.01 && frac <= peakNorm;
+    const isHold = peakNorm > 0.01 && i === peakHoldIdx;
+
+    if (frac > 0.9) {
+      ctx.fillStyle = isLit || isHold ? '#EF4444' : isDark ? 'rgba(239,68,68,0.1)' : 'rgba(239,68,68,0.12)';
+    } else if (frac > 0.72) {
+      ctx.fillStyle = isLit || isHold ? '#F59E0B' : isDark ? 'rgba(245,158,11,0.1)' : 'rgba(245,158,11,0.12)';
+    } else {
+      ctx.fillStyle = isLit || isHold ? '#10B981' : isDark ? 'rgba(16,185,129,0.09)' : 'rgba(16,185,129,0.11)';
+    }
+    ctx.beginPath();
+    ctx.roundRect(x, peakY, segW, peakBarH, 1.5);
+    ctx.fill();
+  }
+
+  // dB calibration ruler between Peak and RMS bars
+  const rulerMarks = [
+    { db: -48, label: '-48' },
+    { db: -36, label: '-36' },
+    { db: -24, label: '-24' },
+    { db: -18, label: '-18' },
+    { db: -12, label: '-12' },
+    { db: -6, label: '-6' },
+    { db: -3, label: '-3' },
+    { db: 0, label: '0' },
+    { db: 3, label: '+3' },
+  ];
+  ctx.font = '500 9px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const mark of rulerMarks) {
+    const frac = dbToNorm(mark.db);
+    const mx = padX + frac * innerW;
+    ctx.strokeStyle = tickColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(mx, peakY + peakBarH + 1);
+    ctx.lineTo(mx, peakY + peakBarH + 3.5);
+    ctx.stroke();
+
+    ctx.fillStyle = mark.db >= 0 ? '#EF4444' : textColor;
+    const clampedX = Math.max(padX + 10, Math.min(width - padX - 10, mx));
+    ctx.fillText(mark.label, clampedX, scaleY + 1);
+  }
+
+  // Draw RMS / VU integration segmented bar
+  for (let i = 0; i < segCount; i++) {
+    const frac = (i + 0.5) / segCount;
+    const x = padX + i * (segW + segGap);
+    const isLit = rmsNorm > 0.01 && frac <= rmsNorm;
+
+    if (frac > 0.9) {
+      ctx.fillStyle = isLit ? '#EF4444' : isDark ? 'rgba(239,68,68,0.08)' : 'rgba(239,68,68,0.1)';
+    } else if (frac > 0.72) {
+      ctx.fillStyle = isLit ? '#F59E0B' : isDark ? 'rgba(245,158,11,0.08)' : 'rgba(245,158,11,0.1)';
+    } else {
+      ctx.fillStyle = isLit ? '#0EA5E9' : isDark ? 'rgba(14,165,233,0.09)' : 'rgba(14,165,233,0.11)';
+    }
+    ctx.beginPath();
+    ctx.roundRect(x, rmsY, segW, rmsBarH, 1.5);
+    ctx.fill();
+  }
+
+  // Footer labels
+  ctx.font = '500 9px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = textColor;
+  ctx.fillText('PEAK HOLD · RMS BALLISTIC', padX, height - 9);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = textColor;
+  ctx.fillText(
+    rmsDb <= -59 ? 'RMS -∞ dB' : `RMS ${rmsDb.toFixed(1)} dB`,
+    width - padX,
+    height - 9
+  );
+}
+
 function draw15BandSpectrum(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -199,7 +345,9 @@ function draw15BandSpectrum(
   levels: number[],
   peaks: number[],
   vuLevel: number,
-  isDark: boolean
+  isDark: boolean,
+  dynamicLights: boolean,
+  nowMs: number
 ) {
   ctx.clearRect(0, 0, width, height);
 
@@ -229,7 +377,13 @@ function draw15BandSpectrum(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = titleColor;
-  ctx.fillText(`${channelTag === 'L' ? 'LEFT (L)' : 'RIGHT (R)'} · 15-BAND RTA`, 10, 14);
+  ctx.fillText(
+    dynamicLights
+      ? `${channelTag === 'L' ? 'LEFT (L)' : 'RIGHT (R)'} · DYNAMIC 15-BAND`
+      : `${channelTag === 'L' ? 'LEFT (L)' : 'RIGHT (R)'} · 15-BAND RTA`,
+    10,
+    14
+  );
 
   const dbfs = linearToDbfs(vuLevel);
   ctx.textAlign = 'right';
@@ -265,6 +419,7 @@ function draw15BandSpectrum(
   const barW = Math.max(4, Math.floor(slotW * 0.66));
   const segH = 3;
   const segGap = 1.5;
+  const phaseShift = nowMs * 0.055;
 
   for (let i = 0; i < count; i++) {
     const val = Math.min(1, Math.max(0, levels[i] || 0));
@@ -278,7 +433,15 @@ function draw15BandSpectrum(
       const relFromBottom = (padTop + plotH - y) / plotH;
       const isLit = y + segH >= activeTop && val > 0.005;
 
-      if (relFromBottom > 0.84) {
+      if (dynamicLights) {
+        const hue = (i * 24 + relFromBottom * 68 + phaseShift) % 360;
+        const litL = isDark ? Math.round(52 + relFromBottom * 14) : Math.round(44 + relFromBottom * 10);
+        ctx.fillStyle = isLit
+          ? `hsl(${hue.toFixed(0)}, 92%, ${litL}%)`
+          : isDark
+          ? `hsla(${hue.toFixed(0)}, 70%, 45%, 0.09)`
+          : `hsla(${hue.toFixed(0)}, 70%, 45%, 0.11)`;
+      } else if (relFromBottom > 0.84) {
         ctx.fillStyle = isLit ? '#EF4444' : isDark ? 'rgba(239,68,68,0.08)' : 'rgba(239,68,68,0.1)';
       } else if (relFromBottom > 0.62) {
         ctx.fillStyle = isLit ? '#F59E0B' : isDark ? 'rgba(245,158,11,0.08)' : 'rgba(245,158,11,0.1)';
@@ -291,7 +454,12 @@ function draw15BandSpectrum(
     // Peak hold cap
     if (peak > 0.015) {
       const peakY = Math.max(padTop, padTop + plotH - peak * plotH - 2);
-      ctx.fillStyle = peak > 0.84 ? '#EF4444' : peak > 0.62 ? '#FBBF24' : '#34D399';
+      if (dynamicLights) {
+        const capHue = (i * 24 + peak * 68 + phaseShift + 24) % 360;
+        ctx.fillStyle = isDark ? `hsl(${capHue.toFixed(0)}, 96%, 72%)` : `hsl(${capHue.toFixed(0)}, 90%, 42%)`;
+      } else {
+        ctx.fillStyle = peak > 0.84 ? '#EF4444' : peak > 0.62 ? '#FBBF24' : '#34D399';
+      }
       ctx.fillRect(x, peakY, barW, 2);
     }
 
@@ -314,16 +482,13 @@ export function StereoAnalyzerPanel({
   compact = false,
   fitViewport = false,
 }: StereoAnalyzerPanelProps) {
-  const [meterMode, setMeterMode] = useState<MeterMode>('split');
+  const [meterMode, setMeterMode] = useState<MeterMode>('rta');
   const [sourceMode, setSourceMode] = useState<SignalSource>('lms');
   const [liveInputError, setLiveInputError] = useState<string | null>(null);
-  const [readoutDb, setReadoutDb] = useState<{ left: number; right: number }>({
-    left: -60,
-    right: -60,
-  });
-
   const leftRtaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rightRtaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const leftDigitalVuCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rightDigitalVuCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const leftVuCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rightVuCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -441,7 +606,6 @@ export function StereoAnalyzerPanel({
   // Main 60fps canvas animation loop
   useEffect(() => {
     let rafId = 0;
-    let lastReadoutAt = 0;
 
     const syncCanvasSize = (canvas: HTMLCanvasElement | null) => {
       if (!canvas) return null;
@@ -608,7 +772,8 @@ export function StereoAnalyzerPanel({
       }
 
       // Draw canvases that are mounted
-      if (meterMode === 'split' || meterMode === 'rta') {
+      if (meterMode === 'rta' || meterMode === 'dynamic') {
+        const isDynamic = meterMode === 'dynamic';
         const lSurface = syncCanvasSize(leftRtaCanvasRef.current);
         if (lSurface) {
           draw15BandSpectrum(
@@ -619,7 +784,9 @@ export function StereoAnalyzerPanel({
             s.leftBands,
             s.leftPeaks,
             s.vuPeakL,
-            isDark
+            isDark,
+            isDynamic,
+            nowMs
           );
         }
         const rSurface = syncCanvasSize(rightRtaCanvasRef.current);
@@ -631,6 +798,35 @@ export function StereoAnalyzerPanel({
             'R',
             s.rightBands,
             s.rightPeaks,
+            s.vuPeakR,
+            isDark,
+            isDynamic,
+            nowMs
+          );
+        }
+      }
+
+      if (meterMode === 'digital_vu') {
+        const dVuLSurface = syncCanvasSize(leftDigitalVuCanvasRef.current);
+        if (dVuLSurface) {
+          drawDigitalVuMeter(
+            dVuLSurface.ctx,
+            dVuLSurface.width,
+            dVuLSurface.height,
+            'LEFT (L)',
+            s.vuL,
+            s.vuPeakL,
+            isDark
+          );
+        }
+        const dVuRSurface = syncCanvasSize(rightDigitalVuCanvasRef.current);
+        if (dVuRSurface) {
+          drawDigitalVuMeter(
+            dVuRSurface.ctx,
+            dVuRSurface.width,
+            dVuRSurface.height,
+            'RIGHT (R)',
+            s.vuR,
             s.vuPeakR,
             isDark
           );
@@ -664,14 +860,6 @@ export function StereoAnalyzerPanel({
         }
       }
 
-      if (nowMs - lastReadoutAt > 120) {
-        lastReadoutAt = nowMs;
-        setReadoutDb({
-          left: linearToDbfs(s.vuPeakL),
-          right: linearToDbfs(s.vuPeakR),
-        });
-      }
-
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -679,7 +867,11 @@ export function StereoAnalyzerPanel({
     return () => window.cancelAnimationFrame(rafId);
   }, [audioOptions, meterMode, player?.mode, player?.muted, player?.power, player?.volume, sourceMode, track]);
 
-  const vuBarPercent = (db: number) => Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+  const canvasHeightClass = compact
+    ? 'h-[82px] sm:h-[92px] md:h-[clamp(74px,13.5dvh,120px)]'
+    : fitViewport
+    ? 'h-[112px] sm:h-[clamp(108px,20.5dvh,192px)]'
+    : 'h-[clamp(132px,21dvh,204px)]';
 
   return (
     <section
@@ -702,9 +894,10 @@ export function StereoAnalyzerPanel({
           <div className="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0D0F13] p-0.5 text-[11px]">
             {(
               [
-                { id: 'split', label: '15-Band + VU' },
                 { id: 'rta', label: '15-Band RTA' },
+                { id: 'digital_vu', label: 'Digital VU' },
                 { id: 'vu', label: 'Analog VU' },
+                { id: 'dynamic', label: 'Dynamic Lights' },
               ] as { id: MeterMode; label: string }[]
             ).map((opt) => (
               <button
@@ -754,74 +947,39 @@ export function StereoAnalyzerPanel({
         </div>
       )}
 
-      {/* Dual-Channel 15-Band Spectrum Canvases */}
-      {(meterMode === 'split' || meterMode === 'rta') && (
+      {/* Dual-Channel 15-Band Spectrum Canvases (Standard or Dynamic Multicolor) */}
+      {(meterMode === 'rta' || meterMode === 'dynamic') && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div className="min-w-0">
             <canvas
               ref={leftRtaCanvasRef}
-              className={`w-full block rounded-lg ${
-                compact
-                  ? 'h-[74px] sm:h-[82px] md:h-[clamp(62px,12dvh,104px)]'
-                  : fitViewport
-                  ? 'h-[92px] sm:h-[clamp(66px,13.5dvh,132px)]'
-                  : 'h-[clamp(112px,17dvh,164px)]'
-              }`}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
             />
           </div>
           <div className="min-w-0">
             <canvas
               ref={rightRtaCanvasRef}
-              className={`w-full block rounded-lg ${
-                compact
-                  ? 'h-[74px] sm:h-[82px] md:h-[clamp(62px,12dvh,104px)]'
-                  : fitViewport
-                  ? 'h-[92px] sm:h-[clamp(66px,13.5dvh,132px)]'
-                  : 'h-[clamp(112px,17dvh,164px)]'
-              }`}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
             />
           </div>
         </div>
       )}
 
-      {/* Compact Stereo Bargraph VU strip in Split Mode */}
-      {meterMode === 'split' && (
+      {/* Dual-Channel Full-Size Digital Peak/RMS LED VU Meters */}
+      {meterMode === 'digital_vu' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {[
-            { label: 'VU L', db: readoutDb.left },
-            { label: 'VU R', db: readoutDb.right },
-          ].map((ch) => {
-            const pct = vuBarPercent(ch.db);
-            return (
-              <div
-                key={ch.label}
-                className={`flex items-center gap-2.5 px-3 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#0B0D11] overflow-hidden ${
-                  fitViewport || compact ? 'h-7' : 'h-8'
-                }`}
-              >
-                <span className="text-[11px] leading-none font-mono font-semibold text-zinc-600 dark:text-zinc-300 w-9 shrink-0">
-                  {ch.label}
-                </span>
-                <div className="flex-1 h-2 rounded-sm bg-zinc-200 dark:bg-zinc-900 overflow-hidden relative">
-                  <div
-                    className="h-full transition-[width] duration-75"
-                    style={{
-                      width: `${pct}%`,
-                      background:
-                        'linear-gradient(90deg, #10b981 0%, #10b981 68%, #f59e0b 84%, #ef4444 100%)',
-                    }}
-                  />
-                </div>
-                <span
-                  className={`text-[11px] leading-none font-mono font-medium tabular-nums w-16 text-right shrink-0 ${
-                    ch.db > -3 ? 'text-red-500' : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  {ch.db <= -59 ? '--.- dB' : `${ch.db.toFixed(1)} dB`}
-                </span>
-              </div>
-            );
-          })}
+          <div className="min-w-0">
+            <canvas
+              ref={leftDigitalVuCanvasRef}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
+            />
+          </div>
+          <div className="min-w-0">
+            <canvas
+              ref={rightDigitalVuCanvasRef}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
+            />
+          </div>
         </div>
       )}
 
@@ -831,25 +989,13 @@ export function StereoAnalyzerPanel({
           <div className="min-w-0">
             <canvas
               ref={leftVuCanvasRef}
-              className={`w-full block rounded-lg ${
-                compact
-                  ? 'h-[74px] sm:h-[82px] md:h-[clamp(62px,12dvh,104px)]'
-                  : fitViewport
-                  ? 'h-[92px] sm:h-[clamp(66px,13.5dvh,132px)]'
-                  : 'h-[clamp(112px,17dvh,164px)]'
-              }`}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
             />
           </div>
           <div className="min-w-0">
             <canvas
               ref={rightVuCanvasRef}
-              className={`w-full block rounded-lg ${
-                compact
-                  ? 'h-[74px] sm:h-[82px] md:h-[clamp(62px,12dvh,104px)]'
-                  : fitViewport
-                  ? 'h-[92px] sm:h-[clamp(66px,13.5dvh,132px)]'
-                  : 'h-[clamp(112px,17dvh,164px)]'
-              }`}
+              className={`w-full block rounded-lg ${canvasHeightClass}`}
             />
           </div>
         </div>

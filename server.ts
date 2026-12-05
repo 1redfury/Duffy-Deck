@@ -198,7 +198,11 @@ async function startServer() {
         : path.resolve(__dirname, '..');
       const distDir = path.join(projectRoot, 'dist');
 
-      if (!fs.existsSync(path.join(distDir, 'index.html')) || !fs.existsSync(path.join(distDir, 'legacy.html'))) {
+      if (
+        process.env.NODE_ENV !== 'production' ||
+        !fs.existsSync(path.join(distDir, 'index.html')) ||
+        !fs.existsSync(path.join(distDir, 'legacy.html'))
+      ) {
         const viteBin = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
         if (fs.existsSync(viteBin)) {
           await execFileAsync(process.execPath, [viteBin, 'build'], { cwd: projectRoot });

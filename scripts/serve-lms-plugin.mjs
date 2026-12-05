@@ -32,7 +32,7 @@ function getLanIpv4Addresses() {
   return addrs;
 }
 
-function readPluginVersion(relInstallPath, fallback = '1.3.3') {
+function readPluginVersion(relInstallPath, fallback = '1.4.2') {
   try {
     const xml = fs.readFileSync(path.join(projectRoot, relInstallPath), 'utf8');
     const m = /<version>([^<]+)<\/version>/i.exec(xml);
@@ -49,7 +49,7 @@ function loadOrBuildPluginZip() {
     return {
       zipBuffer,
       sha1,
-      version: readPluginVersion('packaging/lms-plugin/install.xml', '1.3.3'),
+      version: readPluginVersion('packaging/lms-plugin/install.xml', '1.4.2'),
     };
   }
   return buildLmsPluginArchive(projectRoot);

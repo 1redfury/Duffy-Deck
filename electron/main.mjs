@@ -13,9 +13,9 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 function readAppVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.3.3';
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.4.2';
   } catch {
-    return '1.3.3';
+    return '1.4.2';
   }
 }
 
@@ -78,7 +78,7 @@ async function createWindow(port) {
     title: 'Duffy Deck — Daphile Bit-Perfect Control',
     backgroundColor: '#0D0F12',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 18 } : undefined,
+    trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 14 } : undefined,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

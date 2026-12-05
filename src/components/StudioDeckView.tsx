@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   Headphones,
   ListMusic,
   Lock,
@@ -11,7 +12,7 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type {
   AppView,
   ArtworkTarget,
@@ -20,6 +21,7 @@ import type {
   DaphilePlayer,
 } from '../types/daphile';
 import { formatSampleRate, formatTime } from '../utils/formatters';
+import { getPlaybackSourceLabel } from '../services/daphileClient';
 import { AlbumCover } from './AlbumCover';
 import { StereoAnalyzerPanel } from './StereoAnalyzerPanel';
 import { TransportBar } from './TransportBar';
@@ -34,6 +36,7 @@ interface StudioDeckViewProps {
   onMoveQueueItem: (from: number, to: number) => void;
   onRemoveQueueItem: (index: number) => void;
   onClearQueue: () => void;
+  onSaveQueueAsPlaylist: (name: string) => Promise<unknown> | void;
   onUpdateAudioOptions: (patch: Partial<AudioOptionsConfig>) => void;
   onNavigate: (view: AppView) => void;
   onOpenKiosk: () => void;
@@ -58,6 +61,7 @@ export function StudioDeckView({
   onMoveQueueItem,
   onRemoveQueueItem,
   onClearQueue,
+  onSaveQueueAsPlaylist,
   onUpdateAudioOptions,
   onNavigate,
   onOpenKiosk,
@@ -72,6 +76,23 @@ export function StudioDeckView({
   onCycleShuffle,
 }: StudioDeckViewProps) {
   const [queueFilter, setQueueFilter] = useState('');
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [playlistName, setPlaylistName] = useState('');
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
+
+  const handleSavePlaylistSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = playlistName.trim();
+    if (!clean) return;
+    setSavingPlaylist(true);
+    try {
+      await onSaveQueueAsPlaylist(clean);
+      setPlaylistName('');
+      setSaveOpen(false);
+    } finally {
+      setSavingPlaylist(false);
+    }
+  };
 
   const totalQueueSeconds = useMemo(
     () => queue.reduce((acc, t) => acc + (t.duration || 0), 0),
@@ -93,17 +114,18 @@ export function StudioDeckView({
   }, [queue, queueFilter]);
 
   const curIdx = player?.playlistCurIndex ?? 0;
+  const sourceLabel = getPlaybackSourceLabel(track);
 
   return (
-    <div className="p-2.5 sm:p-3 lg:p-4 max-w-[1440px] mx-auto flex flex-col gap-2.5 lg:gap-3 md:[@media(min-height:480px)]:h-full md:[@media(min-height:480px)]:overflow-hidden">
+    <div className="p-2.5 sm:p-3 lg:p-3.5 max-w-[1440px] mx-auto flex flex-col gap-2 lg:gap-2.5 md:[@media(min-height:480px)]:h-full md:[@media(min-height:480px)]:overflow-hidden">
       {/* Main Split: Left Studio Stage + Right Live Queue */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 lg:gap-4 items-stretch md:[@media(min-height:480px)]:flex-1 md:[@media(min-height:480px)]:min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 lg:gap-3.5 items-stretch md:[@media(min-height:480px)]:flex-1 md:[@media(min-height:480px)]:min-h-0">
         {/* Left 6 cols: Now Playing Focal Stage */}
         <div className="md:col-span-6 flex min-h-0">
-          <section className="w-full h-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#13161B] p-3 lg:p-4 flex items-center overflow-y-auto">
-            <div className="w-full flex flex-col gap-2.5 lg:gap-3.5">
-              <div className="flex flex-row gap-3 sm:gap-4 lg:gap-5 items-center">
-                <div className="w-24 sm:w-32 md:w-[clamp(124px,21dvh,196px)] [@media(min-height:680px)]:md:w-[clamp(152px,24dvh,228px)] [@media(min-height:820px)]:lg:w-[clamp(180px,25dvh,252px)] shrink-0">
+          <section className="w-full h-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#13161B] p-2.5 lg:p-3.5 flex items-center overflow-y-auto">
+            <div className="w-full flex flex-col gap-2 lg:gap-2.5">
+              <div className="flex flex-row gap-3 sm:gap-4 items-center">
+                <div className="w-24 sm:w-28 md:w-[clamp(112px,18dvh,176px)] [@media(min-height:680px)]:md:w-[clamp(132px,20dvh,198px)] [@media(min-height:820px)]:lg:w-[clamp(152px,21dvh,220px)] shrink-0">
                   <AlbumCover
                     src={track ? getArtworkFor(track) : undefined}
                     alt={track ? `${track.album} cover artwork` : 'No album playing'}
@@ -114,10 +136,10 @@ export function StudioDeckView({
 
                 <div className="flex-1 min-w-0 space-y-1 [@media(min-height:680px)]:space-y-1.5">
                   <div className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate">
-                    {player?.name || 'Active Zone'}
+                    {sourceLabel}
                     {' · '}
                     {player?.mode === 'play'
-                      ? 'Active Playback'
+                      ? 'Playing'
                       : player?.mode === 'pause'
                       ? 'Paused'
                       : 'Standby'}
@@ -150,8 +172,12 @@ export function StudioDeckView({
                       <span>{track.samplesize === 1 ? '1-bit DSD' : `${track.samplesize}-bit PCM`}</span>
                       <span className="text-zinc-400" aria-hidden="true">/</span>
                       <span>{formatSampleRate(track.samplerate)}</span>
-                      <span className="text-zinc-400" aria-hidden="true">·</span>
-                      <span>{track.bitrate}</span>
+                      {track.bitrate && (
+                        <>
+                          <span className="text-zinc-400" aria-hidden="true">·</span>
+                          <span>{track.bitrate}</span>
+                        </>
+                      )}
                       <span className="text-zinc-400" aria-hidden="true">·</span>
                       <span>{track.channels || 2}ch</span>
                       {track.dynamicRange && (
@@ -280,15 +306,52 @@ export function StudioDeckView({
               </div>
 
               {queue.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearQueue}
-                  className="text-xs text-zinc-500 hover:text-red-500 transition-colors whitespace-nowrap"
-                >
-                  Clear Queue
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSaveOpen((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    Save Playlist
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearQueue}
+                    className="text-xs text-zinc-500 hover:text-red-500 transition-colors whitespace-nowrap"
+                  >
+                    Clear Queue
+                  </button>
+                </div>
               )}
             </div>
+
+            {saveOpen && queue.length > 0 && (
+              <form onSubmit={handleSavePlaylistSubmit} className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  required
+                  value={playlistName}
+                  onChange={(e) => setPlaylistName(e.target.value)}
+                  placeholder="Playlist name (e.g. Evening Jazz Mix)"
+                  className="flex-1 px-3 py-1.5 text-xs rounded-lg bg-zinc-50 dark:bg-[#0D0F13] border border-amber-500/50 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                />
+                <button
+                  type="submit"
+                  disabled={!playlistName.trim() || savingPlaylist}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950 disabled:opacity-40 whitespace-nowrap"
+                >
+                  {savingPlaylist ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveOpen(false)}
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
 
             <input
               type="search"
