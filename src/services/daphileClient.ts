@@ -179,6 +179,17 @@ async function fetchWithTimeout(
   }
 }
 
+const HEAVY_LMS_VERBS = new Set([
+  'albums',
+  'titles',
+  'artists',
+  'genres',
+  'playlists',
+  'musicfolder',
+  'rescan',
+  'wipecache',
+]);
+
 export async function rpcCall<T = Record<string, unknown>>(
   profile: DaphileHostProfile,
   playerId: string,
@@ -186,7 +197,9 @@ export async function rpcCall<T = Record<string, unknown>>(
   opts?: { timeoutMs?: number; disablePortFallback?: boolean }
 ): Promise<T> {
   const normalizedHost = normalizeDaphileUrl(profile.hostUrl);
-  const timeoutMs = opts?.timeoutMs ?? 10000;
+  const verb = typeof command[0] === 'string' ? command[0].toLowerCase() : '';
+  const defaultTimeoutMs = HEAVY_LMS_VERBS.has(verb) ? 45000 : 10000;
+  const timeoutMs = opts?.timeoutMs ?? defaultTimeoutMs;
 
   if (profile.mode === 'bridge') {
     const bridgeBase = normalizeDaphileUrl(profile.bridgeUrl || DEFAULT_BRIDGE_URL);
@@ -288,9 +301,10 @@ export async function rpcCall<T = Record<string, unknown>>(
         password: profile.password,
         playerId,
         command,
+        timeoutMs,
       }),
     },
-    timeoutMs
+    timeoutMs + 2000
   );
   const json = await res.json();
   if (!res.ok || !json.ok) {
@@ -1232,7 +1246,11 @@ async function fetchPaginatedLoop(
   verb: string,
   loopKey: string,
   extraArgs: (string | number)[],
-  { pageSize = 500, maxItems = 10000 }: { pageSize?: number; maxItems?: number } = {}
+  {
+    pageSize = 250,
+    maxItems = 10000,
+    timeoutMs = 45000,
+  }: { pageSize?: number; maxItems?: number; timeoutMs?: number } = {}
 ): Promise<{ items: Record<string, unknown>[]; totalCount: number }> {
   const collected: Record<string, unknown>[] = [];
   let start = 0;
@@ -1240,12 +1258,12 @@ async function fetchPaginatedLoop(
 
   while (collected.length < maxItems) {
     const batchSize = Math.min(pageSize, maxItems - collected.length);
-    const res = await rpcCall<Record<string, unknown>>(profile, '', [
-      verb,
-      start,
-      batchSize,
-      ...extraArgs,
-    ]);
+    const res = await rpcCall<Record<string, unknown>>(
+      profile,
+      '',
+      [verb, start, batchSize, ...extraArgs],
+      { timeoutMs }
+    );
     const loop = Array.isArray(res[loopKey]) ? (res[loopKey] as Record<string, unknown>[]) : [];
     if (res.count !== undefined) {
       totalCount = parseNum(res.count, collected.length + loop.length);
@@ -1267,15 +1285,38 @@ export async function fetchLibraryAlbums(
   opts: string | { search?: string; artistId?: string; genreId?: string; maxItems?: number } = ''
 ): Promise<AlbumItem[]> {
   const options = typeof opts === 'string' ? { search: opts } : opts;
-  const extra: (string | number)[] = ['tags:aljyesSTor'];
-  if (options.search?.trim()) extra.push(`search:${options.search.trim()}`);
-  if (options.artistId) extra.push(`artist_id:${options.artistId}`);
-  if (options.genreId) extra.push(`genre_id:${options.genreId}`);
+  const filterArgs: (string | number)[] = [];
+  if (options.search?.trim()) filterArgs.push(`search:${options.search.trim()}`);
+  if (options.artistId) filterArgs.push(`artist_id:${options.artistId}`);
+  if (options.genreId) filterArgs.push(`genre_id:${options.genreId}`);
 
-  const { items } = await fetchPaginatedLoop(profile, 'albums', 'albums_loop', extra, {
-    pageSize: 500,
-    maxItems: options.maxItems ?? 5000,
-  });
+  const maxItems = options.maxItems ?? 5000;
+  let items: Record<string, unknown>[];
+  try {
+    ({ items } = await fetchPaginatedLoop(
+      profile,
+      'albums',
+      'albums_loop',
+      ['tags:aljyesSTor', ...filterArgs],
+      {
+        pageSize: 150,
+        maxItems,
+        timeoutMs: 45000,
+      }
+    ));
+  } catch {
+    ({ items } = await fetchPaginatedLoop(
+      profile,
+      'albums',
+      'albums_loop',
+      ['tags:aljyg', ...filterArgs],
+      {
+        pageSize: 150,
+        maxItems,
+        timeoutMs: 45000,
+      }
+    ));
+  }
 
   return items.map((a) => {
     const rawArtwork = a.artwork_url ? String(a.artwork_url).trim() : '';
@@ -1353,11 +1394,11 @@ export async function enrichAlbumsWithTrackSpecs(
         !bestByAlbum.has(a.id) &&
         (a.formatSummary === 'Lossless / Library' || !a.sourceLabel || !a.bitrateSummary)
     )
-    .slice(0, 64)
+    .slice(0, 24)
     .map((a) => a.id);
 
   if (missingIds.length > 0 && profile.mode !== 'demo') {
-    const CONCURRENCY = 6;
+    const CONCURRENCY = 2;
     for (let i = 0; i < missingIds.length; i += CONCURRENCY) {
       const batch = missingIds.slice(i, i + CONCURRENCY);
       await Promise.all(
@@ -1367,7 +1408,7 @@ export async function enrichAlbumsWithTrackSpecs(
               profile,
               '',
               ['titles', 0, 8, `album_id:${albumId}`, 'tags:dclKyuRrToIgf'],
-              { timeoutMs: 4500 }
+              { timeoutMs: 10000 }
             );
             const loop = Array.isArray(res.titles_loop)
               ? (res.titles_loop as Record<string, unknown>[])
@@ -1422,12 +1463,23 @@ export async function fetchLibraryTracks(
 ): Promise<{ items: AudioTrack[]; totalCount: number }> {
   const options = typeof opts === 'string' ? { search: opts } : opts;
   const start = options.start ?? 0;
-  const limit = options.limit ?? 500;
+  const limit = options.limit ?? 150;
+  const searchTerm = options.search?.trim();
   const cmd: (string | number)[] = ['titles', start, limit, 'tags:adclKjyteuRrToIgf', 'sort:albumtrack'];
-  if (options.search?.trim()) {
-    cmd.push(`search:${options.search.trim()}`);
+  if (searchTerm) {
+    cmd.push(`search:${searchTerm}`);
   }
-  const res = await rpcCall<Record<string, unknown>>(profile, '', cmd);
+  let res: Record<string, unknown>;
+  try {
+    res = await rpcCall<Record<string, unknown>>(profile, '', cmd, { timeoutMs: 45000 });
+  } catch {
+    // On very large libraries (60k+ tracks), sort:albumtrack + heavy tags can exceed SQLite latency; retry lightweight
+    const fallbackCmd: (string | number)[] = ['titles', start, limit, 'tags:adclKjyteuo'];
+    if (searchTerm) {
+      fallbackCmd.push(`search:${searchTerm}`);
+    }
+    res = await rpcCall<Record<string, unknown>>(profile, '', fallbackCmd, { timeoutMs: 45000 });
+  }
   const loop = Array.isArray(res.titles_loop) ? (res.titles_loop as Record<string, unknown>[]) : [];
   const totalCount = res.count !== undefined ? parseNum(res.count, start + loop.length) : start + loop.length;
   return {
@@ -1497,15 +1549,36 @@ function buildFolderFormatBadge(raw: Record<string, unknown>, name: string, urlS
 }
 
 export async function fetchMusicFolders(profile: DaphileHostProfile, folderId?: string): Promise<FolderItem[]> {
-  const extra: (string | number)[] = ['tags:uToIrf'];
   const isRoot = !folderId || folderId === 'root';
-  if (!isRoot) {
-    extra.push(`folder_id:${folderId}`);
+  const folderArgs: (string | number)[] = isRoot ? [] : [`folder_id:${folderId}`];
+
+  let items: Record<string, unknown>[];
+  try {
+    ({ items } = await fetchPaginatedLoop(
+      profile,
+      'musicfolder',
+      'folder_loop',
+      ['tags:uToIrf', ...folderArgs],
+      {
+        pageSize: 150,
+        maxItems: 10000,
+        timeoutMs: 45000,
+      }
+    ));
+  } catch {
+    // Large unindexed NAS/SMB directories can stall when LMS probes audio tags per file; fall back to fast URL-only listing
+    ({ items } = await fetchPaginatedLoop(
+      profile,
+      'musicfolder',
+      'folder_loop',
+      ['tags:u', ...folderArgs],
+      {
+        pageSize: 150,
+        maxItems: 10000,
+        timeoutMs: 45000,
+      }
+    ));
   }
-  const { items } = await fetchPaginatedLoop(profile, 'musicfolder', 'folder_loop', extra, {
-    pageSize: 500,
-    maxItems: 10000,
-  });
   return items.map((f) => {
     const name = String(f.filename ?? 'Item');
     const url = f.url ? String(f.url) : undefined;

@@ -1,0 +1,5 @@
+PLUGIN_SMARTLIBRARYINDEXER
+	EN	Smart Library Indexer & Tag Studio
+
+PLUGIN_SMARTLIBRARYINDEXER_DESC
+	EN	Standalone folder-aware audio indexer, RW tag editor, smart NAS pre-check, nightly scheduler, and MP4 triage console on port 9088 for Daphile / Lyrion Music Server.

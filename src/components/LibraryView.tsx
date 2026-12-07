@@ -96,6 +96,7 @@ interface LibraryViewProps {
   onDeleteLmsPlaylist: (playlist: PlaylistItem) => Promise<void>;
   onRenameLmsPlaylist: (playlist: PlaylistItem, newName: string) => Promise<void>;
   onOpenFolder: (folder: { id: string; name: string }) => void;
+  onEnsureFoldersLoaded?: () => void;
   onSearchLibrary: (query: string, opts?: { artistId?: string; genreId?: string }) => void;
   onLoadMoreTracks: () => void;
 }
@@ -166,6 +167,7 @@ export function LibraryView({
   onDeleteLmsPlaylist,
   onRenameLmsPlaylist,
   onOpenFolder,
+  onEnsureFoldersLoaded,
   onSearchLibrary,
   onLoadMoreTracks,
 }: LibraryViewProps) {
@@ -208,6 +210,12 @@ export function LibraryView({
       setRenameDraft(inspectedLmsPlaylist.name);
     }
   }, [inspectedCustomPlaylist, inspectedLmsPlaylist]);
+
+  useEffect(() => {
+    if (tab === 'folders' && !isDemo) {
+      onEnsureFoldersLoaded?.();
+    }
+  }, [tab, isDemo, onEnsureFoldersLoaded]);
 
   const didMountSearchRef = useRef(false);
   useEffect(() => {

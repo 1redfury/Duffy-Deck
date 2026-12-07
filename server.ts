@@ -9,6 +9,7 @@ import { promisify } from 'util';
 import {
   buildLmsPluginArchive,
   buildRadioParadisePluginArchive,
+  buildSmartLibraryPluginArchive,
 } from './scripts/lmsPluginZip.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -19,7 +20,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const REQUEST_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 10000;
+const HEAVY_RPC_TIMEOUT_MS = 45000;
+const MAX_RPC_TIMEOUT_MS = 60000;
+const HEAVY_RPC_VERBS = new Set([
+  'albums',
+  'titles',
+  'artists',
+  'genres',
+  'playlists',
+  'musicfolder',
+  'rescan',
+  'wipecache',
+  'songinfo',
+]);
 
 const BLOCKED_HOSTS = new Set([
   '169.254.169.254',
@@ -248,6 +262,30 @@ async function startServer() {
     }
   });
 
+  // Export installable Smart Library Indexer & Tag Studio LMS Plugin ZIP archive
+  app.get('/api/export/SmartLibraryIndexer-plugin.zip', (_req, res) => {
+    try {
+      const projectRoot = fs.existsSync(path.resolve(__dirname, 'package.json'))
+        ? __dirname
+        : path.resolve(__dirname, '..');
+      const { zipBuffer } = buildSmartLibraryPluginArchive(projectRoot);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="SmartLibraryIndexer-plugin.zip"'
+      );
+      res.setHeader('Content-Length', String(zipBuffer.length));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(zipBuffer);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Failed to build Smart Library Indexer LMS plugin archive.';
+      return res.status(500).json({ ok: false, error: message });
+    }
+  });
+
   // Test connectivity and discover Daphile / LMS server status & players
   app.post('/api/daphile/test', async (req, res) => {
     let base: URL;
@@ -310,8 +348,10 @@ async function startServer() {
 
   // Forward JSON-RPC slim.request commands to a self-hosted Daphile/LMS server
   app.post('/api/daphile/rpc', async (req, res) => {
+    let commandVerb = 'rpc';
+    let effectiveTimeoutMs = REQUEST_TIMEOUT_MS;
     try {
-      const { hostUrl, username, password, playerId, command } = req.body ?? {};
+      const { hostUrl, username, password, playerId, command, timeoutMs } = req.body ?? {};
       const base = validateTargetBaseUrl(hostUrl);
 
       if (typeof playerId !== 'string' || !Array.isArray(command) || command.length === 0) {
@@ -325,6 +365,17 @@ async function startServer() {
         throw new Error('Command arguments must be strings or numbers.');
       });
 
+      commandVerb =
+        typeof sanitizedCommand[0] === 'string' ? sanitizedCommand[0].toLowerCase() : 'rpc';
+      const defaultTimeout = HEAVY_RPC_VERBS.has(commandVerb)
+        ? HEAVY_RPC_TIMEOUT_MS
+        : REQUEST_TIMEOUT_MS;
+      const requestedTimeout =
+        typeof timeoutMs === 'number' && Number.isFinite(timeoutMs)
+          ? Math.min(Math.max(Math.round(timeoutMs), 3000), MAX_RPC_TIMEOUT_MS)
+          : defaultTimeout;
+      effectiveTimeoutMs = Math.max(defaultTimeout, requestedTimeout);
+
       const rpcUrl = new URL('/jsonrpc.js', base);
       const response = await fetch(rpcUrl.toString(), {
         method: 'POST',
@@ -337,7 +388,7 @@ async function startServer() {
           method: 'slim.request',
           params: [playerId, sanitizedCommand],
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(effectiveTimeoutMs),
       });
 
       if (!response.ok) {
@@ -354,7 +405,14 @@ async function startServer() {
 
       return res.json({ ok: true, result: data?.result ?? {} });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'RPC relay request failed.';
+      const rawMessage = error instanceof Error ? error.message : 'RPC relay request failed.';
+      const isTimeout =
+        (error instanceof Error && error.name === 'TimeoutError') ||
+        rawMessage.toLowerCase().includes('timeout') ||
+        rawMessage.toLowerCase().includes('aborted');
+      const message = isTimeout
+        ? `Timed out after ${Math.round(effectiveTimeoutMs / 1000)}s waiting for Daphile "${commandVerb}" response.`
+        : rawMessage;
       return res.status(502).json({ ok: false, error: message });
     }
   });

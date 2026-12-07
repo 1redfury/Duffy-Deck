@@ -1220,8 +1220,10 @@
         var xhr = new XMLHttpRequest();
         var isProxy = !state.useDirectSameOrigin;
         var url = isProxy ? '/api/daphile/rpc' : '/jsonrpc.js';
+        var verb = (command && command[0]) ? String(command[0]).toLowerCase() : '';
+        var isHeavy = /^(albums|titles|artists|genres|playlists|musicfolder|rescan|wipecache)$/.test(verb);
         var body = isProxy
-          ? { hostUrl: state.hostUrl, playerId: playerId || '', command: command }
+          ? { hostUrl: state.hostUrl, playerId: playerId || '', command: command, timeoutMs: isHeavy ? 45000 : 10000 }
           : { id: 1, method: 'slim.request', params: [playerId || '', command] };
 
         xhr.open('POST', url, true);
@@ -2297,9 +2299,17 @@
             cHtml += ' <span class="muted">[Share: ' + escapeHtml(activeLegacyShare) + ']</span>';
           }
           crumbs.innerHTML = cHtml;
-          var fArgs = ['musicfolder', 0, 300, 'tags:uToIrf'];
+          var fArgs = ['musicfolder', 0, 200, 'tags:uToIrf'];
           if (top.id !== 'root') fArgs.push('folder_id:' + top.id);
-          rpcCall('', fArgs, function (err, res) {
+          function renderLegacyFolderResp(err, res, retriedLight) {
+            if (err && !retriedLight) {
+              var lightArgs = ['musicfolder', 0, 200, 'tags:u'];
+              if (top.id !== 'root') lightArgs.push('folder_id:' + top.id);
+              rpcCall('', lightArgs, function (err2, res2) {
+                renderLegacyFolderResp(err2, res2, true);
+              });
+              return;
+            }
             if (err) { list.innerHTML = '<div class="muted">' + escapeHtml(err.message) + '</div>'; return; }
             var items = res.folder_loop || [];
             if (!items.length) { list.innerHTML = '<div class="muted">Folder is empty.</div>'; return; }
@@ -2329,6 +2339,9 @@
                 '</div>';
             }
             list.innerHTML = html;
+          }
+          rpcCall('', fArgs, function (err, res) {
+            renderLegacyFolderResp(err, res, false);
           });
         }
       }

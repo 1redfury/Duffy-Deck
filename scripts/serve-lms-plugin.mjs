@@ -8,6 +8,7 @@ import {
   buildLmsPluginArchive,
   buildRadioParadisePluginArchive,
   buildRepoXml,
+  buildSmartLibraryPluginArchive,
 } from './lmsPluginZip.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -16,6 +17,7 @@ const projectRoot = path.resolve(__dirname, '..');
 const releaseDir = path.join(projectRoot, 'release-lms');
 const zipPath = path.join(releaseDir, 'PhileDeck-plugin.zip');
 const rpZipPath = path.join(releaseDir, 'RadioParadiseStreams-plugin.zip');
+const smartZipPath = path.join(releaseDir, 'SmartLibraryIndexer-plugin.zip');
 
 const PORT = Number(process.argv[2] || process.env.PORT || 8095);
 
@@ -32,7 +34,7 @@ function getLanIpv4Addresses() {
   return addrs;
 }
 
-function readPluginVersion(relInstallPath, fallback = '1.4.2') {
+function readPluginVersion(relInstallPath, fallback = '1.4.3') {
   try {
     const xml = fs.readFileSync(path.join(projectRoot, relInstallPath), 'utf8');
     const m = /<version>([^<]+)<\/version>/i.exec(xml);
@@ -49,7 +51,7 @@ function loadOrBuildPluginZip() {
     return {
       zipBuffer,
       sha1,
-      version: readPluginVersion('packaging/lms-plugin/install.xml', '1.4.2'),
+      version: readPluginVersion('packaging/lms-plugin/install.xml', '1.4.3'),
     };
   }
   return buildLmsPluginArchive(projectRoot);
@@ -68,8 +70,22 @@ function loadOrBuildRpPluginZip() {
   return buildRadioParadisePluginArchive(projectRoot);
 }
 
+function loadOrBuildSmartLibraryZip() {
+  if (fs.existsSync(smartZipPath)) {
+    const zipBuffer = fs.readFileSync(smartZipPath);
+    const sha1 = crypto.createHash('sha1').update(zipBuffer).digest('hex');
+    return {
+      zipBuffer,
+      sha1,
+      version: readPluginVersion('packaging/lms-plugin-smartlibrary/install.xml', '1.0.0'),
+    };
+  }
+  return buildSmartLibraryPluginArchive(projectRoot);
+}
+
 const { zipBuffer, sha1, version } = loadOrBuildPluginZip();
 const rp = loadOrBuildRpPluginZip();
+const smart = loadOrBuildSmartLibraryZip();
 
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
@@ -85,6 +101,11 @@ const server = http.createServer((req, res) => {
         zipUrl: `http://${hostHeader}/RadioParadiseStreams-plugin.zip`,
         sha1: rp.sha1,
         version: rp.version,
+      },
+      smartLibraryPlugin: {
+        zipUrl: `http://${hostHeader}/SmartLibraryIndexer-plugin.zip`,
+        sha1: smart.sha1,
+        version: smart.version,
       },
     });
     res.writeHead(200, {
@@ -117,8 +138,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (reqUrl.pathname === '/SmartLibraryIndexer-plugin.zip') {
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Length': String(smart.zipBuffer.length),
+      'Content-Disposition': 'attachment; filename="SmartLibraryIndexer-plugin.zip"',
+      'Cache-Control': 'no-store',
+    });
+    res.end(smart.zipBuffer);
+    return;
+  }
+
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Not found. Use /repo.xml, /PhileDeck-plugin.zip, or /RadioParadiseStreams-plugin.zip');
+  res.end('Not found. Use /repo.xml, /PhileDeck-plugin.zip, /RadioParadiseStreams-plugin.zip, or /SmartLibraryIndexer-plugin.zip');
 });
 
 server.listen(PORT, '0.0.0.0', () => {
@@ -128,6 +160,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Duffy Deck Daphile/LMS Repository Server is running!`);
   console.log(`  - PhileDeck v${version}: ${(zipBuffer.length / 1024).toFixed(1)} KB | SHA-1: ${sha1}`);
   console.log(`  - RadioParadiseStreams v${rp.version}: ${(rp.zipBuffer.length / 1024).toFixed(1)} KB | SHA-1: ${rp.sha1}`);
+  console.log(`  - SmartLibraryIndexer v${smart.version}: ${(smart.zipBuffer.length / 1024).toFixed(1)} KB | SHA-1: ${smart.sha1}`);
   console.log('');
   console.log('Paste this Repository URL into Daphile -> Settings -> Media Server -> Advanced (LMS :9000) -> Plugins -> Additional Repositories:');
   console.log(`  http://${primaryIp}:${PORT}/repo.xml?v=${version}`);

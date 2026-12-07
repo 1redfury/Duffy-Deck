@@ -502,39 +502,45 @@ export function useDaphileController() {
     libraryLoadingProfileRef.current = targetId;
     setLibraryLoading(true);
     try {
-      const [alb, trkRes] = await Promise.all([
-        fetchLibraryAlbums(activeProfile, { maxItems: 250 }),
-        fetchLibraryTracks(activeProfile, { start: 0, limit: 400 }),
-      ]);
+      // Load sequentially against LMS's single-threaded JSON-RPC loop to prevent query contention on 60k+ track libraries
+      const alb = await fetchLibraryAlbums(activeProfile, { maxItems: 250 });
       if (libraryLoadingProfileRef.current !== targetId) return;
       setAlbums(alb);
-      setTracks(trkRes.items);
-      setTotalTracksCount(trkRes.totalCount);
 
+      const trkRes = await fetchLibraryTracks(activeProfile, { start: 0, limit: 150 }).catch(() => ({
+        items: [] as AudioTrack[],
+        totalCount: 0,
+      }));
+      if (libraryLoadingProfileRef.current !== targetId) return;
+      if (trkRes.items.length > 0 || trkRes.totalCount > 0) {
+        setTracks(trkRes.items);
+        setTotalTracksCount(trkRes.totalCount);
+      }
+
+      const art = await fetchLibraryArtists(activeProfile, { maxItems: 250 }).catch(
+        () => [] as ArtistItem[]
+      );
+      if (libraryLoadingProfileRef.current !== targetId) return;
+      setArtists(art);
+
+      const gen = await fetchLibraryGenres(activeProfile, 250).catch(() => [] as GenreItem[]);
+      if (libraryLoadingProfileRef.current !== targetId) return;
+      setGenres(gen);
+
+      const pls = await fetchLibraryPlaylists(activeProfile, 250).catch(
+        () => [] as PlaylistItem[]
+      );
+      if (libraryLoadingProfileRef.current !== targetId) return;
+      setPlaylists(pls);
+
+      libraryLoadedProfileRef.current = targetId;
+
+      // Defer background album spec enrichment until primary tabs finish loading
       void enrichAlbumsWithTrackSpecs(activeProfile, alb, trkRes.items).then((enrichedAlbums) => {
-        if (libraryLoadedProfileRef.current === targetId || libraryLoadingProfileRef.current === targetId) {
+        if (libraryLoadedProfileRef.current === targetId) {
           setAlbums(enrichedAlbums);
         }
       });
-
-      const [art, gen] = await Promise.all([
-        fetchLibraryArtists(activeProfile, { maxItems: 250 }),
-        fetchLibraryGenres(activeProfile, 250),
-      ]);
-      if (libraryLoadingProfileRef.current !== targetId) return;
-      setArtists(art);
-      setGenres(gen);
-
-      const [pls, flds] = await Promise.all([
-        fetchLibraryPlaylists(activeProfile, 250),
-        fetchMusicFolders(activeProfile),
-      ]);
-      if (libraryLoadingProfileRef.current !== targetId) return;
-      setPlaylists(pls);
-      setFolderItems(flds);
-      setFolderStack([{ id: 'root', name: 'Music Library' }]);
-      libraryLoadedProfileRef.current = targetId;
-      foldersLoadedProfileRef.current = targetId;
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to load music library.', 'error');
     } finally {
@@ -550,9 +556,7 @@ export function useDaphileController() {
     const targetId = activeProfile.id;
     if (
       foldersLoadedProfileRef.current === targetId ||
-      foldersLoadingProfileRef.current === targetId ||
-      libraryLoadedProfileRef.current === targetId ||
-      libraryLoadingProfileRef.current === targetId
+      foldersLoadingProfileRef.current === targetId
     ) {
       return;
     }
@@ -1959,23 +1963,32 @@ export function useDaphileController() {
       setLibrarySearching(true);
       try {
         const trimmed = query.trim();
-        const [alb, trkRes, art] = await Promise.all([
-          fetchLibraryAlbums(activeProfile, {
-            search: trimmed || undefined,
-            artistId: opts?.artistId,
-            genreId: opts?.genreId,
-            maxItems: 300,
-          }),
-          fetchLibraryTracks(activeProfile, { search: trimmed || undefined, start: 0, limit: 250 }),
-          opts?.artistId || opts?.genreId
-            ? Promise.resolve<ArtistItem[] | null>(null)
-            : fetchLibraryArtists(activeProfile, { search: trimmed, maxItems: 300 }),
-        ]);
+        const alb = await fetchLibraryAlbums(activeProfile, {
+          search: trimmed || undefined,
+          artistId: opts?.artistId,
+          genreId: opts?.genreId,
+          maxItems: 250,
+        });
         if (seq !== searchSeqRef.current) return;
         setAlbums(alb);
+
+        const trkRes = await fetchLibraryTracks(activeProfile, {
+          search: trimmed || undefined,
+          start: 0,
+          limit: 150,
+        });
+        if (seq !== searchSeqRef.current) return;
         setTracks(trkRes.items);
         setTotalTracksCount(trkRes.totalCount);
-        if (art) setArtists(art);
+
+        if (!opts?.artistId && !opts?.genreId) {
+          const art = await fetchLibraryArtists(activeProfile, {
+            search: trimmed,
+            maxItems: 250,
+          }).catch(() => null);
+          if (seq !== searchSeqRef.current) return;
+          if (art) setArtists(art);
+        }
 
         void enrichAlbumsWithTrackSpecs(activeProfile, alb, trkRes.items).then((enrichedAlbums) => {
           if (seq === searchSeqRef.current) {

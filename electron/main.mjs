@@ -13,9 +13,9 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 function readAppVersion() {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.4.2';
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.4.3';
   } catch {
-    return '1.4.2';
+    return '1.4.3';
   }
 }
 

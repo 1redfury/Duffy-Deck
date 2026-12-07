@@ -468,6 +468,7 @@ export default function App() {
               onDeleteLmsPlaylist={ctrl.deleteLmsServerPlaylist}
               onRenameLmsPlaylist={ctrl.renameLmsServerPlaylist}
               onOpenFolder={ctrl.openFolder}
+              onEnsureFoldersLoaded={ctrl.ensureFoldersLoaded}
               onSearchLibrary={ctrl.searchLibrary}
               onLoadMoreTracks={ctrl.loadMoreTracks}
             />

@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Library Indexer &amp; Tag Studio</title>
+  <style>
+    :root {
+      --bg: #0D0F12;
+      --surface: #13161B;
+      --surface-alt: #0F1216;
+      --border: #232833;
+      --text: #F1F5F9;
+      --muted: #94A3B8;
+      --accent: #F59E0B;
+      --accent-hover: #FBBF24;
+      --green: #10B981;
+      --red: #EF4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono {
+      font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Top Bar Contract: 3 zones */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(13, 15, 18, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      color: var(--text);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      overflow-x: auto;
+    }
+    .nav-tab {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    .btn:hover:not(:disabled) { border-color: #3B4454; background: #191D24; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0B0D10;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #FCA5A5;
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.24); }
+    .btn-green {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6EE7B7;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 11px; }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .split-studio {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(360px, 0.95fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .split-studio { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text);
+    }
+    .kicker {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .meta-line {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .text-green { color: #34D399; }
+    .text-amber { color: #FBBF24; }
+    .text-red { color: #F87171; }
+
+    .input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .input:focus, select:focus { border-color: var(--accent); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 9px 10px;
+      border-bottom: 1px solid #1C2029;
+      vertical-align: middle;
+    }
+    tr.selectable:hover { background: #191D25; cursor: pointer; }
+    tr.selected-row { background: rgba(245, 158, 11, 0.10); }
+
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: #1B2029;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .hour-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+    }
+    @media (max-width: 640px) {
+      .hour-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    .hour-btn {
+      padding: 7px 4px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .hour-btn.on {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--accent);
+      color: #FCD34D;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .row-flex {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 60;
+      background: #181C23;
+      border: 1px solid #353D4B;
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      max-width: 440px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+    .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #FCA5A5; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Smart Library Indexer</div>
+    <nav class="nav-links" aria-label="Primary sections">
+      <button type="button" class="nav-tab active" data-tab="scanner">Scanner &amp; MP4 Triage</button>
+      <button type="button" class="nav-tab" data-tab="studio">Album &amp; Tag Studio</button>
+      <button type="button" class="nav-tab" data-tab="shares">Shares &amp; Night Schedule</button>
+    </nav>
+    <div class="topbar-actions">
+      <button type="button" id="btnSmartCheckTop" class="btn">Smart Check</button>
+      <button type="button" id="btnStartScanTop" class="btn btn-primary">Start Scan</button>
+      <button type="button" id="btnStopScanTop" class="btn btn-danger hidden">Stop Scan</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary Metrics Row -->
+    <section class="grid-4" aria-label="Index Summary">
+      <div class="panel">
+        <div class="kicker">Clean Albums Indexed</div>
+        <div id="statAlbums" class="stat-val mono">0</div>
+        <div id="statSharesSub" class="meta-line">0 shares configured</div>
+      </div>
+      <div class="panel">
+        <div class="kicker">Audio Tracks</div>
+        <div id="statTracks" class="stat-val mono">0</div>
+        <div id="statLastScan" class="meta-line">Never scanned</div>
+      </div>
+      <div class="panel">
+        <div class="kicker">Pending MP4 Decisions</div>
+        <div id="statMp4" class="stat-val mono">0</div>
+        <div id="statMp4Sub" class="meta-line">Awaiting Audio / Video confirmation</div>
+      </div>
+      <div class="panel">
+        <div class="kicker">Daphile / LMS Auto-Index</div>
+        <div id="statLmsAuto" class="stat-val">Disabled</div>
+        <div id="statTools" class="meta-line">Checking disk taggers...</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: SCANNER & MP4 TRIAGE -->
+    <section id="tab-scanner" class="space-y">
+      <div class="grid-2" style="margin-bottom: 18px;">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Voluntary Indexer Control</h2>
+            <span id="scanPhaseText" class="meta-line mono">IDLE</span>
+          </div>
+          <p class="meta-line" style="margin-top: 0;">
+            Scanning runs cooperatively in small slices so audio playback never stutters. Non-audio files (mkv, avi, ts, iso, images, logs) are skipped automatically; new .mp4 files wait for your confirmation at the end.
+          </p>
+          <div class="progress-bar-wrap">
+            <div id="scanProgressFill" class="progress-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div id="scanLiveLine" class="meta-line mono" style="margin-bottom: 14px;">Ready.</div>
+          <div class="row-flex">
+            <button type="button" id="btnScanInc" class="btn btn-primary">Start Incremental Scan</button>
+            <button type="button" id="btnScanFull" class="btn">Full Rebuild Scan</button>
+            <button type="button" id="btnScanStop" class="btn btn-danger" disabled>Stop Scan</button>
+          </div>
+          <div id="scanCounters" class="meta-line mono" style="margin-top: 14px;">
+            Dirs: 0 · Audio queued: 0 · Indexed: 0 · Skipped non-audio: 0
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Daphile / LMS Built-in Auto-Scan &amp; Smart Pre-Check</h2>
+            <button type="button" id="btnToggleLmsAuto" class="btn btn-sm">Toggle LMS Auto-Scan</button>
+          </div>
+          <p class="meta-line" style="margin-top: 0;">
+            Keep Daphile's built-in periodic scanner disabled so only your manual triggers or scheduled smart checks scan network shares.
+          </p>
+          <div class="row-flex" style="margin-bottom: 12px;">
+            <button type="button" id="btnSmartPreCheck" class="btn btn-green">Run Smart Share Pre-Check</button>
+            <button type="button" id="btnSmartCheckAndScan" class="btn">Smart Check &amp; Scan If Changed</button>
+          </div>
+          <div id="smartCheckOutput" class="meta-line mono">
+            Last pre-check: Not run yet.
+          </div>
+        </div>
+      </div>
+
+      <!-- MP4 Triage Queue -->
+      <div class="panel" style="margin-bottom: 18px;">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">MP4 Audio vs. Video Confirmation Queue</h2>
+            <div class="meta-line">Choose whether discovered .mp4 files contain music (add to library) or video (exclude permanently).</div>
+          </div>
+          <div class="row-flex">
+            <button type="button" id="btnMp4AllAudio" class="btn btn-sm btn-green">Mark All as Audio</button>
+            <button type="button" id="btnMp4AllVideo" class="btn btn-sm btn-danger">Exclude All as Video</button>
+          </div>
+        </div>
+        <div id="mp4Empty" class="meta-line" style="padding: 16px 0;">
+          No pending .mp4 files require confirmation.
+        </div>
+        <div style="overflow-x: auto;">
+          <table id="mp4Table" class="hidden">
+            <thead>
+              <tr>
+                <th>File Name</th>
+                <th>Share / Folder</th>
+                <th>Size</th>
+                <th>Stream Probe Hint</th>
+                <th style="text-align: right;">Decision</th>
+              </tr>
+            </thead>
+            <tbody id="mp4Body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Quarantined / Parser-Crash Isolated Files -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Quarantined / Corrupt Header Files (Safely Isolated)</h2>
+            <div class="meta-line">Files that crashed LMS's Audio::Scan C parser were caught inside the isolated worker without stopping Daphile, and read via safe Pure-Perl / ffprobe fallback.</div>
+          </div>
+          <button type="button" id="btnClearQuarantineAll" class="btn btn-sm">Clear Quarantine</button>
+        </div>
+        <div id="quarantineEmpty" class="meta-line" style="padding: 16px 0;">
+          No corrupt or parser-crashing audio files detected.
+        </div>
+        <div style="overflow-x: auto;">
+          <table id="quarantineTable" class="hidden">
+            <thead>
+              <tr>
+                <th>File Name &amp; Path</th>
+                <th>Share</th>
+                <th>Reason</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="quarantineBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ALBUM & TAG STUDIO -->
+    <section id="tab-studio" class="hidden">
+      <div class="panel" style="margin-bottom: 16px;">
+        <div class="row-flex" style="justify-content: space-between;">
+          <div class="row-flex" style="flex: 1; min-width: 260px;">
+            <input id="albumSearchInput" class="input" type="search" placeholder="Search clean albums, artists, folder paths, genres..." style="max-width: 360px;" />
+            <select id="albumShareFilter" style="max-width: 200px;">
+              <option value="">All Shares</option>
+            </select>
+            <button type="button" id="btnIssuesFilter" class="btn">Tag Issues Only: OFF</button>
+          </div>
+          <div id="albumCountNote" class="meta-line mono">0 albums shown</div>
+        </div>
+      </div>
+
+      <div class="split-studio">
+        <!-- Album List -->
+        <div class="panel" style="padding: 0; overflow: hidden;">
+          <div style="overflow-x: auto; max-height: 680px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Album (Folder-Grouped)</th>
+                  <th>Album / Artist</th>
+                  <th>Share</th>
+                  <th>Specs</th>
+                  <th>Tracks</th>
+                </tr>
+              </thead>
+              <tbody id="albumListBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Album & Track Tag Editor -->
+        <div class="panel" id="tagEditorPanel">
+          <div class="panel-header">
+            <h2 class="panel-title">Tag &amp; Folder Studio</h2>
+            <span id="editorSaveTarget" class="meta-line mono">Select an album</span>
+          </div>
+          <div id="editorEmpty" class="meta-line" style="padding: 20px 0;">
+            Select any album on the left to inspect its tracks, fix mixed artists, and write clean tags directly to the RW audio files and portable Smart DB.
+          </div>
+          <div id="editorContent" class="hidden">
+            <div id="editorFolderLine" class="meta-line mono" style="margin-bottom: 12px; word-break: break-all;"></div>
+
+            <div class="form-grid" style="margin-bottom: 12px;">
+              <div class="field">
+                <label for="edAlbumTitle">Album Title (Batch)</label>
+                <input id="edAlbumTitle" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="edAlbumArtist">Album Artist (Batch)</label>
+                <input id="edAlbumArtist" class="input" type="text" placeholder="Artist or Various Artists" />
+              </div>
+              <div class="field">
+                <label for="edAlbumGenre">Genre (Batch)</label>
+                <input id="edAlbumGenre" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="edAlbumYear">Year (Batch)</label>
+                <input id="edAlbumYear" class="input mono" type="text" placeholder="YYYY" />
+              </div>
+            </div>
+
+            <div class="row-flex" style="margin-bottom: 14px;">
+              <button type="button" id="btnUseFolderName" class="btn btn-sm">Use Folder Name as Album</button>
+              <button type="button" id="btnSetVarious" class="btn btn-sm">Set Various Artists</button>
+              <label class="meta-line" style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" id="edWriteDisk" checked />
+                Write tags to RW files on disk
+              </label>
+            </div>
+
+            <div class="row-flex" style="margin-bottom: 16px;">
+              <button type="button" id="btnSaveBatchTags" class="btn btn-primary">Apply Batch Tags to Album</button>
+            </div>
+
+            <div style="border-top: 1px solid var(--border); padding-top: 12px; max-height: 360px; overflow-y: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Track Title</th>
+                    <th>Artist</th>
+                    <th style="text-align: right;">Save</th>
+                  </tr>
+                </thead>
+                <tbody id="editorTrackBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SHARES, SCHEDULE & PORTABLE DB -->
+    <section id="tab-shares" class="hidden">
+      <div class="grid-2" style="margin-bottom: 18px;">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">RW Network Shares (Synology / Local)</h2>
+          </div>
+          <p class="meta-line" style="margin-top: 0;">
+            Shares mounted in Daphile/Linux. Edit friendly display names or add additional RW mount paths.
+          </p>
+          <div id="sharesList" style="margin-bottom: 14px;"></div>
+          <div class="form-grid" style="margin-bottom: 10px;">
+            <div class="field">
+              <label for="newShareName">Share Display Name</label>
+              <input id="newShareName" class="input" type="text" placeholder="e.g. Muzica Straina" />
+            </div>
+            <div class="field">
+              <label for="newSharePath">Mounted RW Path on Daphile</label>
+              <input id="newSharePath" class="input mono" type="text" placeholder="/mnt/shares/Muzica Straina" />
+            </div>
+          </div>
+          <button type="button" id="btnAddShare" class="btn">Add Share Path</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Nightly Auto-Scan Schedule &amp; Rules</h2>
+            <button type="button" id="btnToggleAutoSched" class="btn btn-sm">Auto-Scan: OFF</button>
+          </div>
+          <div style="margin-bottom: 12px;">
+            <label class="meta-line" style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; cursor: pointer;">
+              <input type="checkbox" id="chkSmartPreCheck" checked />
+              Run Smart Share Pre-Check before scanning (skip if file/folder counts unchanged)
+            </label>
+            <label class="meta-line" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="chkGroupByFolder" checked />
+              Strict Folder = Album grouping (prevents mixing different artists)
+            </label>
+          </div>
+          <div class="kicker">Allowed Auto-Scan Hours (recommended night window)</div>
+          <div id="hourGrid" class="hour-grid" style="margin-bottom: 14px;"></div>
+          <div class="field" style="margin-bottom: 12px;">
+            <label for="extraExcludedInput">Extra Excluded Extensions (comma-separated)</label>
+            <input id="extraExcludedInput" class="input mono" type="text" placeholder="e.g. nrg, mdf, sub" />
+          </div>
+          <button type="button" id="btnSaveConfig" class="btn btn-primary">Save Schedule &amp; Rules</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Portable Clean Database Backup &amp; Restore</h2>
+        </div>
+        <p class="meta-line" style="margin-top: 0;">
+          Export your curated Smart Library database, share snapshots, and MP4 Audio/Video decisions to a single JSON file so future Daphile or Linux+LMS installs start clean immediately.
+        </p>
+        <div class="row-flex">
+          <a id="btnExportDb" href="/api/db/export" download="smartlibrary-backup.json" class="btn btn-primary" style="text-decoration: none;">Export Clean DB (.json)</a>
+          <input type="file" id="importDbFile" accept=".json" class="hidden" />
+          <button type="button" id="btnImportDb" class="btn">Restore Clean DB (.json)</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastBox" class="toast hidden"></div>
+
+  <script>
+    (function () {
+      var isLmsPath = window.location.pathname.indexOf('/smartlibrary') === 0 ||
+        window.location.pathname.indexOf('/plugins/SmartLibraryIndexer') !== -1;
+      var API_BASE = isLmsPath ? '/smartlibrary-api' : '/api';
+
+      document.getElementById('btnExportDb').href = API_BASE + '/db/export';
+
+      var state = {
+        status: null,
+        albums: [],
+        totalAlbums: 0,
+        selectedAlbumKey: null,
+        selectedAlbum: null,
+        selectedTracks: [],
+        issuesOnly: false,
+        pollTimer: null
+      };
+
+      function showToast(msg, isErr) {
+        var box = document.getElementById('toastBox');
+        box.textContent = msg;
+        box.className = 'toast' + (isErr ? ' err' : '');
+        clearTimeout(box._t);
+        box._t = setTimeout(function () {
+          box.className = 'toast hidden';
+        }, isErr ? 5500 : 3200);
+      }
+
+      async function apiFetch(path, opts) {
+        var res = await fetch(API_BASE + path, opts || {});
+        var json = await res.json();
+        if (!res.ok || json.ok === false) {
+          throw new Error(json.error || ('HTTP ' + res.status));
+        }
+        return json;
+      }
+
+      function fmtBytes(bytes) {
+        if (!bytes) return '0 B';
+        var mb = bytes / (1024 * 1024);
+        return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+      }
+
+      function fmtDate(ts) {
+        if (!ts) return 'Never';
+        return new Date(ts * 1000).toLocaleString();
+      }
+
+      function renderStatus(s) {
+        state.status = s;
+        var sum = s.dbSummary || {};
+        var cfg = s.config || {};
+        var scan = s.scan || {};
+        var lms = s.lmsAutoScan || {};
+
+        document.getElementById('statAlbums').textContent = (sum.totalAlbums || 0).toLocaleString();
+        document.getElementById('statTracks').textContent = (sum.totalTracks || 0).toLocaleString();
+        document.getElementById('statMp4').textContent = (sum.pendingMp4 || 0).toLocaleString();
+        document.getElementById('statSharesSub').textContent = (cfg.shares || []).length + ' share(s) configured';
+        document.getElementById('statLastScan').textContent = 'Last scan: ' + fmtDate(sum.lastScanAt);
+
+        var lmsDisabled = lms.disabledByPlugin || !lms.lmsAutorescan;
+        var lmsEl = document.getElementById('statLmsAuto');
+        lmsEl.textContent = lmsDisabled ? 'Disabled (Manual)' : 'Enabled (Auto)';
+        lmsEl.className = 'stat-val ' + (lmsDisabled ? 'text-green' : 'text-amber');
+
+        var tools = s.tools || {};
+        var taggers = [];
+        if (tools.metaflac) taggers.push('metaflac');
+        if (tools.ffmpeg) taggers.push('ffmpeg');
+        if (tools.mid3v2) taggers.push('mid3v2');
+        document.getElementById('statTools').textContent =
+          'Disk taggers: ' + (taggers.length ? taggers.join(', ') : 'Smart DB only');
+
+        var running = Boolean(scan.running);
+        document.getElementById('scanPhaseText').textContent = (scan.phase || 'idle').toUpperCase();
+        document.getElementById('scanLiveLine').textContent =
+          (scan.lastMessage || 'Ready.') + (scan.currentPath ? ' (' + scan.currentPath + ')' : '');
+        document.getElementById('scanCounters').textContent =
+          'Dirs: ' + (scan.dirsScanned || 0).toLocaleString() +
+          ' · Audio queued: ' + (scan.audioQueued || 0).toLocaleString() +
+          ' · Processed: ' + (scan.filesProcessed || 0).toLocaleString() +
+          ' · Indexed: ' + (scan.filesIndexed || 0).toLocaleString() +
+          ' · Non-audio skipped: ' + (scan.nonAudioSkipped || 0).toLocaleString() +
+          ' · Quarantined: ' + (sum.quarantinedCount || 0).toLocaleString();
+
+        var pct = 0;
+        if (scan.phase === 'complete') pct = 100;
+        else if (scan.phase === 'discover' && running) pct = 25;
+        else if (scan.phase === 'index' && scan.audioQueued > 0) {
+          pct = Math.min(98, Math.max(25, Math.round((scan.filesProcessed / scan.audioQueued) * 100)));
+        }
+        document.getElementById('scanProgressFill').style.width = pct + '%';
+
+        document.getElementById('btnStartScanTop').classList.toggle('hidden', running);
+        document.getElementById('btnStopScanTop').classList.toggle('hidden', !running);
+        document.getElementById('btnScanInc').disabled = running;
+        document.getElementById('btnScanFull').disabled = running;
+        document.getElementById('btnScanStop').disabled = !running;
+
+        document.getElementById('btnToggleLmsAuto').textContent =
+          lmsDisabled ? 'Enable LMS Auto-Scan' : 'Disable LMS Auto-Scan';
+
+        renderConfigControls(cfg);
+      }
+
+      function renderConfigControls(cfg) {
+        var autoBtn = document.getElementById('btnToggleAutoSched');
+        autoBtn.textContent = cfg.autoScanEnabled ? 'Night Auto-Scan: ON' : 'Night Auto-Scan: OFF';
+        autoBtn.className = 'btn btn-sm ' + (cfg.autoScanEnabled ? 'btn-green' : '');
+
+        document.getElementById('chkSmartPreCheck').checked = Boolean(cfg.smartPreCheck);
+        document.getElementById('chkGroupByFolder').checked = Boolean(cfg.groupByFolder);
+        document.getElementById('extraExcludedInput').value = (cfg.extraExcludedExts || []).join(', ');
+
+        var grid = document.getElementById('hourGrid');
+        var selected = new Set((cfg.autoScanHours || []).map(Number));
+        grid.innerHTML = '';
+        for (var h = 0; h < 24; h++) {
+          (function (hour) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'hour-btn mono' + (selected.has(hour) ? ' on' : '');
+            b.textContent = (hour < 10 ? '0' : '') + hour + ':00';
+            b.onclick = function () {
+              b.classList.toggle('on');
+            };
+            b.dataset.hour = String(hour);
+            grid.appendChild(b);
+          })(h);
+        }
+
+        renderShares(cfg.shares || []);
+
+        var sel = document.getElementById('albumShareFilter');
+        var curVal = sel.value;
+        sel.innerHTML = '<option value="">All Shares</option>';
+        (cfg.shares || []).forEach(function (sh) {
+          var opt = document.createElement('option');
+          opt.value = sh.name;
+          opt.textContent = sh.name;
+          sel.appendChild(opt);
+        });
+        sel.value = curVal;
+      }
+
+      function renderShares(shares) {
+        var wrap = document.getElementById('sharesList');
+        wrap.innerHTML = '';
+        if (!shares.length) {
+          var empty = document.createElement('div');
+          empty.className = 'meta-line';
+          empty.textContent = 'No network shares configured yet. Add a mounted RW path below.';
+          wrap.appendChild(empty);
+          return;
+        }
+        shares.forEach(function (sh, idx) {
+          var row = document.createElement('div');
+          row.className = 'row-flex';
+          row.style.justifyContent = 'space-between';
+          row.style.padding = '8px 0';
+          row.style.borderBottom = '1px solid #1E232D';
+
+          var left = document.createElement('div');
+          var title = document.createElement('div');
+          title.style.fontWeight = '600';
+          title.textContent = sh.name;
+          var pathEl = document.createElement('div');
+          pathEl.className = 'meta-line mono';
+          pathEl.textContent = sh.path;
+          left.appendChild(title);
+          left.appendChild(pathEl);
+
+          var right = document.createElement('div');
+          right.className = 'row-flex';
+          var chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = Boolean(sh.enabled);
+          chk.onchange = function () {
+            shares[idx].enabled = chk.checked ? 1 : 0;
+            saveShares(shares);
+          };
+          var rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'btn btn-sm btn-danger';
+          rm.textContent = 'Remove';
+          rm.onclick = function () {
+            var next = shares.filter(function (_, i) { return i !== idx; });
+            saveShares(next);
+          };
+          right.appendChild(chk);
+          right.appendChild(rm);
+
+          row.appendChild(left);
+          row.appendChild(right);
+          wrap.appendChild(row);
+        });
+      }
+
+      async function saveShares(shares) {
+        try {
+          var next = await apiFetch('/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shares: shares })
+          });
+          renderStatus(next);
+          showToast('Saved share configuration');
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function loadPendingMp4() {
+        try {
+          var res = await apiFetch('/mp4/pending');
+          var list = res.pending || [];
+          var table = document.getElementById('mp4Table');
+          var empty = document.getElementById('mp4Empty');
+          var body = document.getElementById('mp4Body');
+          body.innerHTML = '';
+
+          if (!list.length) {
+            table.classList.add('hidden');
+            empty.classList.remove('hidden');
+            return;
+          }
+          table.classList.remove('hidden');
+          empty.classList.add('hidden');
+
+          list.forEach(function (item) {
+            var tr = document.createElement('tr');
+            var td1 = document.createElement('td');
+            td1.style.fontWeight = '600';
+            td1.textContent = item.fileName;
+
+            var td2 = document.createElement('td');
+            td2.className = 'meta-line';
+            td2.textContent = (item.shareName || '') + ' / ' + (item.folder || '');
+
+            var td3 = document.createElement('td');
+            td3.className = 'mono';
+            td3.textContent = fmtBytes(item.sizeBytes);
+
+            var td4 = document.createElement('td');
+            td4.className = 'meta-line';
+            td4.textContent = item.probeHint || '';
+
+            var td5 = document.createElement('td');
+            td5.style.textAlign = 'right';
+            var bAud = document.createElement('button');
+            bAud.type = 'button';
+            bAud.className = 'btn btn-sm btn-green';
+            bAud.textContent = 'Audio (Add)';
+            bAud.style.marginRight = '6px';
+            bAud.onclick = function () { resolveMp4([{ filePath: item.filePath, decision: 'audio' }]); };
+
+            var bVid = document.createElement('button');
+            bVid.type = 'button';
+            bVid.className = 'btn btn-sm btn-danger';
+            bVid.textContent = 'Video (Exclude)';
+            bVid.onclick = function () { resolveMp4([{ filePath: item.filePath, decision: 'video' }]); };
+
+            td5.appendChild(bAud);
+            td5.appendChild(bVid);
+            tr.appendChild(td1);
+            tr.appendChild(td2);
+            tr.appendChild(td3);
+            tr.appendChild(td4);
+            tr.appendChild(td5);
+            body.appendChild(tr);
+          });
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function resolveMp4(decisions) {
+        try {
+          var res = await apiFetch('/mp4/resolve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ decisions: decisions })
+          });
+          showToast('Resolved: +' + res.addedAudio + ' audio, ' + res.excludedVideo + ' video excluded');
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function loadQuarantine() {
+        try {
+          var res = await apiFetch('/quarantine');
+          var list = res.items || [];
+          var table = document.getElementById('quarantineTable');
+          var empty = document.getElementById('quarantineEmpty');
+          var body = document.getElementById('quarantineBody');
+          body.innerHTML = '';
+
+          if (!list.length) {
+            table.classList.add('hidden');
+            empty.classList.remove('hidden');
+            return;
+          }
+          table.classList.remove('hidden');
+          empty.classList.add('hidden');
+
+          list.forEach(function (item) {
+            var tr = document.createElement('tr');
+            var td1 = document.createElement('td');
+            var nEl = document.createElement('div');
+            nEl.style.fontWeight = '600';
+            nEl.textContent = item.fileName || '';
+            var pEl = document.createElement('div');
+            pEl.className = 'meta-line mono';
+            pEl.style.wordBreak = 'break-all';
+            pEl.textContent = item.filePath || '';
+            td1.appendChild(nEl);
+            td1.appendChild(pEl);
+
+            var td2 = document.createElement('td');
+            td2.className = 'meta-line';
+            td2.textContent = item.shareName || '';
+
+            var td3 = document.createElement('td');
+            td3.className = 'text-amber';
+            td3.textContent = item.reason || '';
+
+            var td4 = document.createElement('td');
+            td4.style.textAlign = 'right';
+            var btnClr = document.createElement('button');
+            btnClr.type = 'button';
+            btnClr.className = 'btn btn-sm';
+            btnClr.textContent = 'Re-test';
+            btnClr.onclick = async function () {
+              await apiFetch('/quarantine/clear', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filePath: item.filePath })
+              });
+              showToast('Removed from quarantine (will re-test on next scan)');
+              await refreshAll();
+            };
+            td4.appendChild(btnClr);
+
+            tr.appendChild(td1);
+            tr.appendChild(td2);
+            tr.appendChild(td3);
+            tr.appendChild(td4);
+            body.appendChild(tr);
+          });
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function loadAlbums() {
+        var q = encodeURIComponent(document.getElementById('albumSearchInput').value.trim());
+        var share = encodeURIComponent(document.getElementById('albumShareFilter').value);
+        var iss = state.issuesOnly ? '1' : '0';
+        try {
+          var res = await apiFetch('/albums?q=' + q + '&share=' + share + '&issuesOnly=' + iss + '&limit=200');
+          state.albums = res.albums || [];
+          state.totalAlbums = res.total || 0;
+          document.getElementById('albumCountNote').textContent =
+            state.albums.length + ' of ' + state.totalAlbums.toLocaleString() + ' albums';
+
+          var body = document.getElementById('albumListBody');
+          body.innerHTML = '';
+          if (!state.albums.length) {
+            var emptyRow = document.createElement('tr');
+            var td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'meta-line';
+            td.style.padding = '24px';
+            td.textContent = 'No albums match the current filter. Run a scan first or clear filters.';
+            emptyRow.appendChild(td);
+            body.appendChild(emptyRow);
+            return;
+          }
+
+          state.albums.forEach(function (alb) {
+            var tr = document.createElement('tr');
+            tr.className = 'selectable' + (state.selectedAlbumKey === alb.albumKey ? ' selected-row' : '');
+            tr.onclick = function () { openAlbumEditor(alb.albumKey); };
+
+            var td1 = document.createElement('td');
+            var t1 = document.createElement('div');
+            t1.style.fontWeight = '600';
+            t1.textContent = alb.title;
+            var s1 = document.createElement('div');
+            s1.className = 'meta-line mono';
+            s1.textContent = (alb.year ? alb.year + ' · ' : '') + alb.genre + (alb.hasIssues ? ' · Needs Tag Review' : '');
+            td1.appendChild(t1);
+            td1.appendChild(s1);
+
+            var td2 = document.createElement('td');
+            td2.textContent = alb.albumArtist;
+            if (alb.mixedArtists) td2.className = 'text-amber';
+
+            var td3 = document.createElement('td');
+            td3.className = 'meta-line';
+            td3.textContent = alb.shareName;
+
+            var td4 = document.createElement('td');
+            td4.className = 'mono meta-line';
+            td4.textContent = alb.formatSummary;
+
+            var td5 = document.createElement('td');
+            td5.className = 'mono';
+            td5.textContent = String(alb.trackCount);
+
+            tr.appendChild(td1);
+            tr.appendChild(td2);
+            tr.appendChild(td3);
+            tr.appendChild(td4);
+            tr.appendChild(td5);
+            body.appendChild(tr);
+          });
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function openAlbumEditor(albumKey) {
+        state.selectedAlbumKey = albumKey;
+        try {
+          var res = await apiFetch('/album?albumKey=' + encodeURIComponent(albumKey));
+          var alb = res.album;
+          var tracks = res.tracks || [];
+          state.selectedAlbum = alb;
+          state.selectedTracks = tracks;
+
+          document.getElementById('editorEmpty').classList.add('hidden');
+          document.getElementById('editorContent').classList.remove('hidden');
+          document.getElementById('editorSaveTarget').textContent = tracks.length + ' track(s)';
+          document.getElementById('editorFolderLine').textContent = alb.shareName + ' · ' + alb.folderPath;
+          document.getElementById('edAlbumTitle').value = alb.title || '';
+          document.getElementById('edAlbumArtist').value = alb.rawAlbumArtist || alb.albumArtist || '';
+          document.getElementById('edAlbumGenre').value = alb.genre || '';
+          document.getElementById('edAlbumYear').value = alb.year || '';
+
+          var tbody = document.getElementById('editorTrackBody');
+          tbody.innerHTML = '';
+          tracks.forEach(function (tk) {
+            var tr = document.createElement('tr');
+            var tdNum = document.createElement('td');
+            var inNum = document.createElement('input');
+            inNum.className = 'input mono';
+            inNum.style.width = '52px';
+            inNum.value = tk.trackNum ? String(tk.trackNum) : '';
+            tdNum.appendChild(inNum);
+
+            var tdTitle = document.createElement('td');
+            var inTitle = document.createElement('input');
+            inTitle.className = 'input';
+            inTitle.value = tk.title || '';
+            tdTitle.appendChild(inTitle);
+
+            var tdArt = document.createElement('td');
+            var inArt = document.createElement('input');
+            inArt.className = 'input';
+            inArt.value = tk.artist || '';
+            tdArt.appendChild(inArt);
+
+            var tdAct = document.createElement('td');
+            tdAct.style.textAlign = 'right';
+            var btnSave = document.createElement('button');
+            btnSave.type = 'button';
+            btnSave.className = 'btn btn-sm btn-primary';
+            btnSave.textContent = 'Save';
+            btnSave.onclick = async function () {
+              try {
+                var writeToDisk = document.getElementById('edWriteDisk').checked;
+                var saveRes = await apiFetch('/tags/update', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    filePath: tk.filePath,
+                    writeToDisk: writeToDisk,
+                    tags: {
+                      trackNum: inNum.value.trim(),
+                      title: inTitle.value.trim(),
+                      artist: inArt.value.trim()
+                    }
+                  })
+                });
+                showToast(saveRes.note || 'Track tags updated');
+                await loadAlbums();
+              } catch (err) {
+                showToast(err.message, true);
+              }
+            };
+            tdAct.appendChild(btnSave);
+
+            tr.appendChild(tdNum);
+            tr.appendChild(tdTitle);
+            tr.appendChild(tdArt);
+            tr.appendChild(tdAct);
+            tbody.appendChild(tr);
+          });
+
+          loadAlbums();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function refreshAll() {
+        try {
+          var s = await apiFetch('/status');
+          renderStatus(s);
+          await loadPendingMp4();
+          await loadQuarantine();
+          if (!document.getElementById('tab-studio').classList.contains('hidden')) {
+            await loadAlbums();
+          }
+          if (s.scan && s.scan.running) {
+            clearTimeout(state.pollTimer);
+            state.pollTimer = setTimeout(refreshAll, 900);
+          }
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('.nav-tab').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          var t = btn.dataset.tab;
+          ['scanner', 'studio', 'shares'].forEach(function (id) {
+            document.getElementById('tab-' + id).classList.toggle('hidden', id !== t);
+          });
+          if (t === 'studio') loadAlbums();
+        });
+      });
+
+      // Scan buttons
+      async function startScan(mode) {
+        try {
+          await apiFetch('/scan/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: mode })
+          });
+          showToast('Started ' + mode + ' scan');
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function stopScan() {
+        try {
+          await apiFetch('/scan/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          showToast('Scan stopped');
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      async function runSmartCheck(autoTrigger) {
+        try {
+          document.getElementById('smartCheckOutput').textContent = 'Checking network share inventories...';
+          var res = await apiFetch('/scan/smart-check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ autoTrigger: autoTrigger })
+          });
+          var lines = (res.shares || []).map(function (sh) {
+            return sh.name + ': ' + sh.reason + ' [' + sh.liveAudio + ' audio / ' + sh.liveDirs + ' dirs in ' + sh.elapsedMs + 'ms]';
+          });
+          document.getElementById('smartCheckOutput').textContent = lines.join(' | ') || 'No shares checked.';
+          showToast(res.anyChanged ? 'Share changes detected' : 'All shares up to date');
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+
+      document.getElementById('btnStartScanTop').onclick = function () { startScan('incremental'); };
+      document.getElementById('btnScanInc').onclick = function () { startScan('incremental'); };
+      document.getElementById('btnScanFull').onclick = function () { startScan('full'); };
+      document.getElementById('btnStopScanTop').onclick = stopScan;
+      document.getElementById('btnScanStop').onclick = stopScan;
+      document.getElementById('btnSmartCheckTop').onclick = function () { runSmartCheck(false); };
+      document.getElementById('btnSmartPreCheck').onclick = function () { runSmartCheck(false); };
+      document.getElementById('btnSmartCheckAndScan').onclick = function () { runSmartCheck(true); };
+
+      document.getElementById('btnToggleLmsAuto').onclick = async function () {
+        if (!state.status) return;
+        var lms = state.status.lmsAutoScan || {};
+        var currentlyDisabled = lms.disabledByPlugin || !lms.lmsAutorescan;
+        try {
+          await apiFetch('/lms-autoscan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ disable: currentlyDisabled ? 0 : 1 })
+          });
+          showToast(currentlyDisabled ? 'Enabled LMS built-in auto-scan' : 'Disabled LMS built-in auto-scan');
+          await refreshAll();
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      document.getElementById('btnMp4AllAudio').onclick = async function () {
+        var res = await apiFetch('/mp4/pending');
+        var list = (res.pending || []).map(function (p) { return { filePath: p.filePath, decision: 'audio' }; });
+        if (list.length) await resolveMp4(list);
+      };
+
+      document.getElementById('btnMp4AllVideo').onclick = async function () {
+        var res = await apiFetch('/mp4/pending');
+        var list = (res.pending || []).map(function (p) { return { filePath: p.filePath, decision: 'video' }; });
+        if (list.length) await resolveMp4(list);
+      };
+
+      document.getElementById('btnClearQuarantineAll').onclick = async function () {
+        await apiFetch('/quarantine/clear', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ all: 1 })
+        });
+        showToast('Quarantine list cleared');
+        await refreshAll();
+      };
+
+      // Studio filters & batch edit
+      var searchTimer;
+      document.getElementById('albumSearchInput').oninput = function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadAlbums, 220);
+      };
+      document.getElementById('albumShareFilter').onchange = loadAlbums;
+      document.getElementById('btnIssuesFilter').onclick = function () {
+        state.issuesOnly = !state.issuesOnly;
+        this.textContent = 'Tag Issues Only: ' + (state.issuesOnly ? 'ON' : 'OFF');
+        loadAlbums();
+      };
+
+      document.getElementById('btnUseFolderName').onclick = function () {
+        if (!state.selectedAlbum) return;
+        var parts = (state.selectedAlbum.folderPath || '').split('/').filter(Boolean);
+        if (parts.length) {
+          document.getElementById('edAlbumTitle').value = parts[parts.length - 1];
+        }
+      };
+      document.getElementById('btnSetVarious').onclick = function () {
+        document.getElementById('edAlbumArtist').value = 'Various Artists';
+      };
+
+      document.getElementById('btnSaveBatchTags').onclick = async function () {
+        if (!state.selectedAlbumKey) return;
+        try {
+          var res = await apiFetch('/tags/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              albumKey: state.selectedAlbumKey,
+              writeToDisk: document.getElementById('edWriteDisk').checked,
+              tags: {
+                album: document.getElementById('edAlbumTitle').value.trim(),
+                albumArtist: document.getElementById('edAlbumArtist').value.trim(),
+                genre: document.getElementById('edAlbumGenre').value.trim(),
+                year: document.getElementById('edAlbumYear').value.trim()
+              }
+            })
+          });
+          showToast('Updated ' + res.updatedCount + ' track(s). ' + (res.note || ''));
+          await refreshAll();
+          await openAlbumEditor(state.selectedAlbumKey);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      // Shares & Schedule
+      document.getElementById('btnAddShare').onclick = async function () {
+        var name = document.getElementById('newShareName').value.trim();
+        var path = document.getElementById('newSharePath').value.trim();
+        if (!path) { showToast('Enter a mounted path on Daphile', true); return; }
+        var shares = ((state.status && state.status.config && state.status.config.shares) || []).slice();
+        shares.push({ name: name || path.split('/').filter(Boolean).pop() || 'Share', path: path, enabled: 1 });
+        document.getElementById('newShareName').value = '';
+        document.getElementById('newSharePath').value = '';
+        await saveShares(shares);
+      };
+
+      document.getElementById('btnToggleAutoSched').onclick = async function () {
+        if (!state.status) return;
+        var nextOn = state.status.config.autoScanEnabled ? 0 : 1;
+        var res = await apiFetch('/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ autoScanEnabled: nextOn })
+        });
+        renderStatus(res);
+        showToast(nextOn ? 'Night auto-scan enabled' : 'Night auto-scan disabled');
+      };
+
+      document.getElementById('btnSaveConfig').onclick = async function () {
+        var hours = [];
+        document.querySelectorAll('#hourGrid .hour-btn.on').forEach(function (el) {
+          hours.push(Number(el.dataset.hour));
+        });
+        var extraExts = document.getElementById('extraExcludedInput').value
+          .split(',')
+          .map(function (x) { return x.trim().replace(/^\./, '').toLowerCase(); })
+          .filter(Boolean);
+        try {
+          var res = await apiFetch('/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              autoScanHours: hours,
+              smartPreCheck: document.getElementById('chkSmartPreCheck').checked ? 1 : 0,
+              groupByFolder: document.getElementById('chkGroupByFolder').checked ? 1 : 0,
+              extraExcludedExts: extraExts
+            })
+          });
+          renderStatus(res);
+          showToast('Saved schedule and indexer rules');
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      };
+
+      document.getElementById('btnImportDb').onclick = function () {
+        document.getElementById('importDbFile').click();
+      };
+      document.getElementById('importDbFile').onchange = async function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          var text = await file.text();
+          var parsed = JSON.parse(text);
+          await apiFetch('/db/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(parsed)
+          });
+          showToast('Clean library database restored');
+          await refreshAll();
+        } catch (err) {
+          showToast('Restore failed: ' + err.message, true);
+        } finally {
+          e.target.value = '';
+        }
+      };
+
+      refreshAll();
+    })();
+  </script>
+</body>
+</html>

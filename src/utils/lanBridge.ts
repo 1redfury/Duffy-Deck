@@ -125,7 +125,7 @@ function forwardRequest(req, res, targetUrl, bodyBuffer) {
       method: req.method,
       headers: outHeaders,
       rejectUnauthorized: false,
-      timeout: 8000,
+      timeout: 45000,
     },
     (proxyRes) => {
       const respHeaders = { ...proxyRes.headers };

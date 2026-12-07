@@ -1,7 +1,7 @@
 {
   "name": "philedeck",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Bit-perfect studio audio control deck for Daphile servers",
   "author": "PhileDeck",
   "type": "module",

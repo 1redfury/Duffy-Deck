@@ -469,6 +469,14 @@ export function SystemDiagnosticsView({
               Radio Paradise Plugin (.zip)
             </a>
             <a
+              href="/api/export/SmartLibraryIndexer-plugin.zip"
+              download="SmartLibraryIndexer-plugin.zip"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Smart Library Indexer (.zip)
+            </a>
+            <a
               href="/api/export/source.tar.gz"
               download="philedeck-source.tar.gz"
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white dark:bg-amber-500 dark:text-zinc-950 hover:opacity-90 whitespace-nowrap"

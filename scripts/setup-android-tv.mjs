@@ -121,7 +121,7 @@ if (!manifest.includes('android.intent.category.LEANBACK_LAUNCHER')) {
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
 // 4. Patch android/app/build.gradle deprecated proguard-android.txt and sync versionName/versionCode
-let androidVersionName = '1.4.2';
+let androidVersionName = '1.4.3';
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   if (typeof pkg.version === 'string' && pkg.version.trim()) {

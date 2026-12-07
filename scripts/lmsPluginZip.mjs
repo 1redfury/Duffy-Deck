@@ -222,6 +222,29 @@ export function buildRadioParadisePluginArchive(projectRoot) {
   };
 }
 
+export function buildSmartLibraryPluginArchive(projectRoot) {
+  const templateDir = path.join(projectRoot, 'packaging', 'lms-plugin-smartlibrary');
+
+  if (!fs.existsSync(path.join(templateDir, 'install.xml'))) {
+    throw new Error('Smart Library Indexer LMS plugin templates not found under packaging/lms-plugin-smartlibrary/.');
+  }
+
+  const entries = collectFilesRecursively(templateDir).sort((a, b) => a.name.localeCompare(b.name));
+  const zipBuffer = createZipBuffer(entries);
+  const sha1 = crypto.createHash('sha1').update(zipBuffer).digest('hex');
+
+  const installXml = fs.readFileSync(path.join(templateDir, 'install.xml'), 'utf8');
+  const versionMatch = /<version>([^<]+)<\/version>/i.exec(installXml);
+  const version = versionMatch ? versionMatch[1].trim() : '1.0.0';
+
+  return {
+    zipBuffer,
+    sha1,
+    fileCount: entries.length,
+    version,
+  };
+}
+
 function escapeXml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -231,7 +254,7 @@ function escapeXml(value) {
     .replace(/'/g, '&apos;');
 }
 
-export function buildRepoXml({ zipUrl, sha1, version = '1.4.2', rpPlugin }) {
+export function buildRepoXml({ zipUrl, sha1, version = '1.4.3', rpPlugin, smartLibraryPlugin }) {
   const rpEntry = rpPlugin
     ? `
     <plugin name="RadioParadiseStreams" version="${escapeXml(rpPlugin.version || '1.0.2')}" minTarget="7.9" maxTarget="*">
@@ -239,6 +262,17 @@ export function buildRepoXml({ zipUrl, sha1, version = '1.4.2', rpPlugin }) {
       <desc lang="EN">Select Radio Paradise channels (Main, Mellow, Rock, Global, Radio 2050, Serenity) and stream formats including FLAC + Metadata, lossless FLAC, AAC 320, and MP3 192.</desc>
       <url>${escapeXml(rpPlugin.zipUrl)}</url>
       <sha>${escapeXml(rpPlugin.sha1)}</sha>
+      <creator>Duffy Deck</creator>
+    </plugin>`
+    : '';
+
+  const smartEntry = smartLibraryPlugin
+    ? `
+    <plugin name="SmartLibraryIndexer" version="${escapeXml(smartLibraryPlugin.version || '1.0.0')}" minTarget="7.9" maxTarget="*">
+      <title lang="EN">Smart Library Indexer &amp; Tag Studio</title>
+      <desc lang="EN">Standalone folder-aware audio indexer, RW tag editor, smart NAS pre-check, nightly scheduler, and MP4 confirmation console on port 9088.</desc>
+      <url>${escapeXml(smartLibraryPlugin.zipUrl)}</url>
+      <sha>${escapeXml(smartLibraryPlugin.sha1)}</sha>
       <creator>Duffy Deck</creator>
     </plugin>`
     : '';
@@ -255,7 +289,7 @@ export function buildRepoXml({ zipUrl, sha1, version = '1.4.2', rpPlugin }) {
       <url>${escapeXml(zipUrl)}</url>
       <sha>${escapeXml(sha1)}</sha>
       <creator>Duffy Deck</creator>
-    </plugin>${rpEntry}
+    </plugin>${rpEntry}${smartEntry}
   </plugins>
 </extensions>
 `;

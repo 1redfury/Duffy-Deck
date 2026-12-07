@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<extension>
+  <name>PLUGIN_SMARTLIBRARYINDEXER</name>
+  <description>PLUGIN_SMARTLIBRARYINDEXER_DESC</description>
+  <module>Plugins::SmartLibraryIndexer::Plugin</module>
+  <version>1.0.1</version>
+  <creator>Duffy Deck</creator>
+  <homepageURL>https://github.com/philedeck</homepageURL>
+  <defaultState>enabled</defaultState>
+  <type>2</type>
+  <targetApplication>
+    <id>SqueezeCenter</id>
+    <minVersion>7.9</minVersion>
+    <maxVersion>*</maxVersion>
+  </targetApplication>
+</extension>
